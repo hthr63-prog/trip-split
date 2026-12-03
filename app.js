@@ -376,8 +376,9 @@ function flyToTotal(from,label){
   const a=from.getBoundingClientRect(); if(!a.width) return;
   const chip=document.createElement("div"); chip.className="fly-chip"; chip.textContent=label; document.body.appendChild(chip);
   const cw=chip.offsetWidth, ch=chip.offsetHeight; chip.style.left=(a.left+a.width/2-cw/2)+"px"; chip.style.top=(a.top+a.height/2-ch/2)+"px";
-  setTimeout(()=>{ const t=$("sfBig"), r=t&&!$("sofar").hidden?t.getBoundingClientRect():null;
-    const ok=r&&r.bottom>0&&r.top<innerHeight;
+  setTimeout(()=>{ const onScr=e=>{ if(!e||!e.offsetParent) return null; const q=e.getBoundingClientRect(); return q.width&&q.bottom>0&&q.top<innerHeight?q:null; };
+    let t=!$("sofar").hidden?$("sfBig"):null, r=onScr(t); if(!r){ t=$("stTotal"); r=onScr(t); } if(!r){ t=$("verdict"); r=onScr(t); }
+    const ok=!!r;
     const dx=ok?(r.left+r.width/2)-(a.left+a.width/2):0, dy=ok?(r.top+r.height/2)-(a.top+a.height/2):-120;
     /* an arc: up and over, shrinking into a glowing ball, then it lands on the total with a hit */
     const mx=dx*.5, my=Math.min(dy,0)*.5-90;
@@ -490,7 +491,7 @@ function renderHeader(){ syncDot();
   if(loaded&&!isOurs()){ const m=document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.setAttribute("content",(S.trip||TX("יומן הטיול")).replace(/[^\p{L}\p{N} ]/gu,"").trim().slice(0,18)||TX("יומן הטיול")); }
   const names=active().map(p=>p.name);
   $("sub").textContent= me? (view==="personal"?TX("ההוצאות האישיות של ")+nm(me):TX("היי ")+nm(me)+" 👋 · "+names.length+TX(" משתתפים")) : (names.length? TX("החשבון המשותף של ")+(names.length>1?names.slice(0,-1).join(", ")+TX(" ו")+names[names.length-1]:names[0]) : "");
-  $("settingsBtn").hidden=!canWrite;
+  $("settingsBtn").hidden=true; if($("acctSetBtn")) $("acctSetBtn").hidden=!canWrite;
   const showMine=!!me&&canWrite;
   $("viewBtn").hidden=!showMine; $("toprow").classList.toggle("one",!showMine);
   $("viewBtn").setAttribute("aria-pressed",String(view==="personal"));
@@ -1535,7 +1536,6 @@ function renderHero(){
   else { $("heroDay").textContent=TX("יום ")+(diff+1); $("heroSince").textContent=TX("לטיול"); }
   const C=$("heroChips"); C.innerHTML="";
   const chip=(txt,hot)=>{ const s=document.createElement("span"); s.textContent=txt; if(hot) s.className="hot"; C.appendChild(s); };
-  const sk=streak(); if(sk>=2) chip("🔥 "+sk+TX(" ימים ברצף"),true);
   /* the visa: days left in this country (tap to set) */
   if(!S.home&&CTRY[S.localCur]){ const vc=visaChip(S.localCur); if(vc){ const el=document.createElement("button"); el.type="button"; el.className="hero-visa"+(vc[1]?" hot":""); el.textContent=vc[0]; el.onclick=()=>{ buzz(5); openVisa(S.localCur); }; C.appendChild(el); } }
   $("heroChips").hidden=!$("heroChips").childElementCount;
@@ -1954,6 +1954,8 @@ function renderAll(){
   if(view==="stats"){ renderStats(); }
   else if(view==="personal"&&me){ renderPersonal(); }
   else { renderTicket(); renderConv(); renderForm(); renderLedger(); }
+  /* shared screen: the balance ("who owes whom") comes first, right under the trip card, and the spending summary after it */
+  { const t=$("ticket"), sf=$("sofar"); if(view==="shared"&&!sf.hidden){ if(t.nextElementSibling!==sf) sf.before(t); } else if(t.parentNode!==$("viewShared")) $("viewShared").prepend(t); }
   $("form").hidden=!canWrite || !$("addSlot").contains($("form"));
   /* the big "new expense" card only until the first expense: after that the + in the bar does the same */
   $("addCtaBtn").hidden=!canWrite || !loaded || S.items.some(it=>it.kind!=="transfer");
@@ -3999,7 +4001,11 @@ function renderBudget(){
       line(TX("🏦 בבנק"),"#6C4BFF",fmt(W.bank,W.cur));
       W.cash.forEach((x,i)=>line(TX("💵 מזומן · ")+CUR[x.c].name,x.w>0?COL[i%COL.length]:"var(--bad)",fmt(x.v,x.c), x.c!==W.cur?"≈ "+fmt(x.w,W.cur):""));
       if(W.depW>0.004) line(TX("🔒 פיקדונות שמחכים לך"),"#94A3B8",fmt(W.depW,W.cur),depOpen().map(d=>(d.x.note||TX("פיקדון"))+" "+fmt(d.left,d.x.cur)).join(" · "));
-      $("wNote").textContent=TX("המזומן לפי הארנק, בשער של היום")+(S.fx.at?" ("+new Date(S.fx.at).toLocaleTimeString(LOC,{hour:"2-digit",minute:"2-digit"})+")":"")+TX(". השווי משתנה עם השער."); } }
+      $("wNote").textContent=TX("המזומן לפי הארנק, בשער של היום")+(S.fx.at?" ("+new Date(S.fx.at).toLocaleTimeString(LOC,{hour:"2-digit",minute:"2-digit"})+")":"")+TX(". השווי משתנה עם השער.");
+      /* the same question is answered in "💼 איפה הכסף שלי" with the partners' account included: say why the numbers differ */
+      if(me&&active().length>1){ const c=compute(), d=c.debts.filter(x=>x.from===me||x.to===me);
+        if(d.length){ const sub=d.map(x=>x.to===me?nm(x.from)+" "+g.owes(x.from)+TX(" לך ")+fmt(x.amt,showCur):g.you(me)+" "+g.owes(me)+TX(" ל")+nm(x.to)+" "+fmt(x.amt,showCur)).join(" · ");
+          const n=document.createElement("span"); n.className="worth-note partners"; n.textContent=TX("לא כולל את החשבון עם השותפים (")+sub+TX("). ב״💼 איפה הכסף שלי״ הוא כן בפנים, ולכן שם הסכום אחר."); $("wNote").appendChild(n); } } } }
   $("budOf").textContent=TX("מתוך ")+fmt(r.amount,r.cur)+(r.gifts>0.004?" + "+fmt(r.gifts,r.cur)+TX(" שנכנסו"):"")+TX(" · ירדו ")+fmt(r.used,r.cur);
   const IL=$("budInList"); IL.innerHTML="";
   for(const x of [...INCOME].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))){
@@ -4121,6 +4127,7 @@ $("acctBtn").onclick=()=>{ buzz(6);
   if(!me||!person(me)){ const pk=$("picker"); if(!pk.hidden){ pk.scrollIntoView({behavior:"smooth",block:"center"}); } return; }
   fillAcct(); openSheet("acctSheet"); };
 $("acctClose").onclick=()=>closeSheet("acctSheet");
+$("acctSetBtn").onclick=()=>{ buzz(5); closeSheet("acctSheet"); setTimeout(()=>$("settingsBtn").click(),260); };
 $("acctBackupBtn").onclick=()=>$("exportBtn").click();
 const copyQuick=(kind,b)=>{ const u=quickUrl(kind), old=b.textContent;
   const done=()=>{ b.textContent=TX("הועתק ✓"); toast(TX("📋 הקישור הועתק. עכשיו פותחים את ספארי ומדביקים")); setTimeout(()=>b.textContent=old,1600); };

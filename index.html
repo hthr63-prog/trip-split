@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261203162151"></script>
+<script src="theme.js?v=20261203171828"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -1259,13 +1259,19 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 .hero-here{min-height:44px;padding:0 14px;font-size:.88rem;display:inline-flex;align-items:center}
 .hero-place{min-height:44px;display:inline-flex;align-items:center;gap:.3em}
 .recent button{min-height:44px}
+/* the account window is the one door: settings are the first row inside it */
+.acct-set{display:grid;grid-template-columns:1fr auto;grid-template-areas:"t go" "s go";align-items:center;text-align:start;width:100%;min-height:56px;padding:10px 16px;margin-top:10px;border-radius:18px;background:var(--surface-2);border-color:transparent;color:var(--ink)}
+.acct-set span{grid-area:t;font-weight:800;font-size:1rem}
+.acct-set small{grid-area:s;color:var(--muted);font-size:.8rem}
+.acct-set b{grid-area:go;color:var(--brand);font-size:1.2rem}
+.worth-note.partners{display:block;margin-top:4px}
 </style>
 </head>
 <body>
 <div class="wrap" id="app">
   <header>
     <div class="topbar">
-      <button class="acct-chip" id="acctBtn" type="button" aria-haspopup="dialog"><span class="av" id="acctAv" aria-hidden="true">👤</span><span class="nm" id="acctName">התחברות</span><i class="dot" id="acctDot" hidden></i></button>
+      <button class="acct-chip" id="acctBtn" type="button" aria-haspopup="dialog" hidden><span class="av" id="acctAv" aria-hidden="true">👤</span><span class="nm" id="acctName">התחברות</span><i class="dot" id="acctDot" hidden></i></button>
       <div class="hbtns">
         <button class="btn icon-btn" id="statsBtn" type="button" aria-label="גרפים לפי חודשים"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></button>
         <button class="btn icon-btn" id="settingsBtn" type="button" aria-label="הגדרות"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
@@ -1754,6 +1760,7 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
     <div class="sheet-head"><h2 id="acctTitle">החשבון שלי</h2><button class="btn small" id="acctClose" type="button">סגירה</button></div>
     <div class="acct-card"><span class="av" id="acctAv2" aria-hidden="true"></span><div><b id="acctName2"></b><span class="handle" id="acctHandle" dir="ltr"></span><small id="acctSub"></small></div></div>
+    <button class="btn acct-set" id="acctSetBtn" type="button"><span>⚙️ הגדרות</span><small>מראה, צלילים, הטיולים, גיבוי ועמלות</small><b aria-hidden="true">←</b></button>
     <div class="acct-rows">
       <div class="acct-row"><span>🪪 שם משתמש</span><span class="acct-u"><b id="acctU" dir="ltr"></b><button class="btn small" id="acctUEdit" type="button">✏️ שינוי</button></span></div>
       <div class="acct-row acct-edit" id="acctUBox" hidden>
@@ -1963,12 +1970,12 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261203162151">
-<script src="config.js?v=20261203162151"></script>
-<script src="i18n.js?v=20261203162151"></script>
-<script src="motion.js?v=20261203162151"></script>
-<script src="fx.js?v=20261203162151"></script>
-<script src="cinema.js?v=20261203162151"></script>
-<script src="app.js?v=20261203162151"></script>
+<meta name="app-v" content="20261203171828">
+<script src="config.js?v=20261203171828"></script>
+<script src="i18n.js?v=20261203171828"></script>
+<script src="motion.js?v=20261203171828"></script>
+<script src="fx.js?v=20261203171828"></script>
+<script src="cinema.js?v=20261203171828"></script>
+<script src="app.js?v=20261203171828"></script>
 </body>
 </html>
