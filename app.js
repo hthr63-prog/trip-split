@@ -302,7 +302,7 @@ function isDark(){ const t=themePref(); return t==="dark"||(t==="auto"&&document
 function applyTheme(t){
   if(t==="auto"){ store("trip-theme",""); window.FX&&FX.autoTheme(true); }
   else { document.documentElement.dataset.theme=t; store("trip-theme",t); }
-  $("themeBtn").setAttribute("aria-checked",String(isDark())); $("themeBtn").dataset.mode=themePref(); $("themeBtn").setAttribute("aria-label",TX("מצב תצוגה: ")+({auto:TX("אוטומטי לפי השקיעה"),light:TX("בהיר"),dark:TX("כהה")})[themePref()]);
+  const tb=$("themeBtn"); if(tb){ tb.setAttribute("aria-checked",String(isDark())); tb.dataset.mode=themePref(); tb.setAttribute("aria-label",TX("מצב תצוגה: ")+({auto:TX("אוטומטי לפי השקיעה"),light:TX("בהיר"),dark:TX("כהה")})[themePref()]); }
   if($("motionBtn")) $("motionBtn").onclick=()=>window.askMotion&&window.askMotion(true);
   if($("jsonBtn")) $("jsonBtn").onclick=()=>backupJson();
   if($("delTripBtn")) $("delTripBtn").onclick=()=>deleteTrip();
@@ -314,7 +314,8 @@ function applyTheme(t){
 }
 /* three places on the switch: ☀️ light · 🌅 automatic (by sunset where you are) · 🌙 dark. Tap a place, or tap to move on. */
 $("langBtn").onclick=()=>{ buzz(8); store("trip-lang",EN?"he":"en"); location.reload(); };
-$("themeBtn").onclick=e=>{ const r=document.documentElement, b=$("themeBtn"), box=b.getBoundingClientRect();
+/* the day/night switch lives in ⚙️ settings (🌅 אוטומטי / ☀️ בהיר / 🌙 כהה); this handler is kept for a header switch if one comes back */
+if($("themeBtn")) $("themeBtn").onclick=e=>{ const r=document.documentElement, b=$("themeBtn"), box=b.getBoundingClientRect();
   const order=["light","auto","dark"]; let next;
   if(e&&e.clientX&&box.width){ next=order[Math.max(0,Math.min(2,Math.floor((e.clientX-box.left)/box.width*3)))]; if(next===themePref()) next=order[(order.indexOf(next)+1)%3]; }
   else next=order[(order.indexOf(themePref())+1)%3];
@@ -479,7 +480,7 @@ function showinRow(el){
 }
 
 /* ---- render: header ---- */
-function renderHeader(){
+function renderHeader(){ syncDot();
   { const T=$("title"), name=S.trip||TX("החשבון של הטיול"); T.innerHTML="";
     const m=/^(.*?)([\p{Extended_Pictographic}\u200d\ufe0f\u{1F3FB}-\u{1F3FF}\s]*)$/u.exec(name)||[name,name,""];
     const a=document.createElement("span"); a.className="tt"; a.textContent=m[1].trim()||name; T.appendChild(a);
@@ -564,7 +565,7 @@ function renderTicket(){
   if(canWrite){
     for(const d of mine){
       const row=document.createElement("div"); row.className="debt";
-      const b=document.createElement("button"); b.type="button"; b.className="btn"; b.textContent=TX("✓ סמנו ש")+nm(d.from)+" "+g.transferred(d.from)+(EN?" to ":TX(" ל"))+nm(d.to)+" "+fmt(d.amt,showCur);
+      const b=document.createElement("button"); b.type="button"; b.className="btn settle"; b.textContent=TX("✓ סמנו ש")+nm(d.from)+" "+g.transferred(d.from)+(EN?" to ":TX(" ל"))+nm(d.to)+" "+fmt(d.amt,showCur);
       b.onclick=()=>{ buzz(6); row.innerHTML=""; row.classList.add("ask");
         const q=document.createElement("span"); q.className="ask-q"; q.textContent=TX("איך ")+(fem(d.from)?TX("היא העבירה"):TX("הוא העביר"))+"?"; row.appendChild(q);
         const mk=(txt,pm,c)=>{ const x=document.createElement("button"); x.type="button"; x.className="btn small"; x.textContent=txt; x.onclick=()=>addTransfer(d.from,d.to,Math.round(conv(d.amt,showCur,c)*100)/100,pm,c); row.appendChild(x); };
@@ -693,13 +694,6 @@ function catBars(el,panel,cats){
     r.children[0].textContent=catName(k); r.children[2].textContent=fmt(v,showCur)+" · "+pctTxt(v,total);
     $(el).appendChild(r);
   }
-}
-function renderCats(){
-  const ym=thisMonth(), cats={};
-  for(const it of S.items){ if(it.kind==="transfer"||monthOf(it)!==ym) continue; const k=catKey(it); cats[k]=(cats[k]||0)+spend(it); }
-  $("catTitle").textContent=TX("📊 לאן הלך הכסף ב")+monthName(ym,true).split(" ")[0];
-  catBars("cats","catPanel",cats);
-  if(!Object.keys(cats).length&&S.items.length){ $("catPanel").hidden=false; $("cats").innerHTML=TX('<div class="hint">עוד אין הוצאות החודש.</div>'); }
 }
 /* the time an expense was logged, shown in the time zone of the place it was logged */
 function hereTz(){ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone||null; }catch(e){ return null; } }
@@ -1539,15 +1533,12 @@ function renderHero(){
   const st=tripStart(); const diff= st? daysBetween(st,todayStr()) : 0;
   if(st&&diff<0){ const left=-diff; const to=(CTRY[S.dest]||"").split(" ").slice(1).join(" "); $("heroDay").textContent= left===1?TX("מחר!"):TX("עוד ")+left; $("heroSince").textContent= (left===1?TX("טסים"):TX("ימים לטיסה"))+(to?TX(" ל")+to:"")+" ✈️"; }
   else { $("heroDay").textContent=TX("יום ")+(diff+1); $("heroSince").textContent=TX("לטיול"); }
-  /* countries you have been in: the country of each stay on the journey (and the one you are in now) */
-  const countries=(()=>{ const st=tripStart(); if(!st||st>todayStr()) return 0; const PC=placeCtx(); const set=new Set(PC.major.filter(c=>CTRY[c])); PC.stays.forEach(x=>{ if(x.c&&CTRY[x.c]&&x.c!=="ILS") set.add(x.c); }); if(!S.home&&CTRY[S.localCur]) set.add(S.localCur); return set.size; })();
   const C=$("heroChips"); C.innerHTML="";
   const chip=(txt,hot)=>{ const s=document.createElement("span"); s.textContent=txt; if(hot) s.className="hot"; C.appendChild(s); };
   const sk=streak(); if(sk>=2) chip("🔥 "+sk+TX(" ימים ברצף"),true);
-  chip("🌏 "+countries+" "+(countries===1?TX("מדינה"):TX("מדינות")));
-  chip("🧾 "+S.items.filter(it=>it.kind!=="transfer").length+TX(" הוצאות"));
   /* the visa: days left in this country (tap to set) */
   if(!S.home&&CTRY[S.localCur]){ const vc=visaChip(S.localCur); if(vc){ const el=document.createElement("button"); el.type="button"; el.className="hero-visa"+(vc[1]?" hot":""); el.textContent=vc[0]; el.onclick=()=>{ buzz(5); openVisa(S.localCur); }; C.appendChild(el); } }
+  $("heroChips").hidden=!$("heroChips").childElementCount;
   visaNudge(); cashNudge();
   renderPassport();
 }
@@ -1962,9 +1953,11 @@ function renderAll(){
   renderHeader();
   if(view==="stats"){ renderStats(); }
   else if(view==="personal"&&me){ renderPersonal(); }
-  else { renderTicket(); renderConv(); renderForm(); renderCats(); renderLedger(); }
+  else { renderTicket(); renderConv(); renderForm(); renderLedger(); }
   $("form").hidden=!canWrite || !$("addSlot").contains($("form"));
-  $("addCtaBtn").hidden=!canWrite || !loaded;
+  /* the big "new expense" card only until the first expense: after that the + in the bar does the same */
+  $("addCtaBtn").hidden=!canWrite || !loaded || S.items.some(it=>it.kind!=="transfer");
+  $("pAddCtaBtn").hidden=P.some(x=>!x._pfx);
   $("pForm").hidden=!$("addSlot").contains($("pForm"));
   renderRecent();
   if(!$("setSheet").hidden) renderSettings();
@@ -1985,6 +1978,16 @@ async function run(fn){
     console.error(e); $("status").textContent= e&&e.code==="permission-denied" ? TX("אין הרשאה לשמור.") : TX("השמירה נכשלה. בדקו את החיבור ונסו שוב."); return false; }
   finally{ busy=false; document.querySelectorAll("#saveBtn,#nuSave,#pSave").forEach(b=>{ b.disabled=false; b.classList.remove("busy"); }); }
 }
+/* the sync dot in the header: green = everything is on the server, amber = saving now or waiting for reception */
+let syncBusy=false, syncFly=false, syncGen=0;
+function syncDot(){ const d=$("syncDot"); if(!d) return;
+  const st= !loaded||!canWrite ? "" : navigator.onLine===false ? "off" : (syncBusy||PENDING.size) ? "wait" : "ok";
+  d.hidden=!st; if(!st||d.dataset.st===st) return; d.dataset.st=st;
+  d.lastChild.textContent= st==="off" ? TX("ממתין לקליטה") : st==="wait" ? TX("שומר…") : TX("הכול נשמר"); }
+function syncCheck(){ syncGen++; if(!db||typeof db.waitForPendingWrites!=="function") return; syncBusy=true; syncDot(); if(syncFly) return; syncFly=true; const g=syncGen;
+  db.waitForPendingWrites().catch(()=>{}).then(()=>{ syncFly=false; if(g!==syncGen) return syncCheck(); syncBusy=false; syncDot(); }); }
+$("syncDot").onclick=()=>{ buzz(5); const st=$("syncDot").dataset.st;
+  toast(st==="off" ? TX("📴 אין קליטה. מה שתוסיפו נשמר בטלפון ויעלה לבד כשתחזור קליטה.") : st==="wait" ? TX("⏳ שומר… עוד רגע זה עולה לענן") : TX("✓ הכול נשמר בענן, וכל מי שבטיול רואה את אותו הדבר")); };
 /* ---- private space: the trip lives under a long random key that only the shared links carry (after #k=).
    Without the key nobody can read or change anything, and there is no way to list the spaces. ---- */
 const KEY_RE=/^[a-z0-9]{32,64}$/;
@@ -2190,7 +2193,6 @@ function goView(v){
   viewSwap(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0}); }); }
 $("statsBtn").onclick=()=>goView(view==="stats"?"shared":"stats");
 $("statsBack").onclick=()=>goView("shared");
-$("catMore").onclick=()=>{ stScope="trip"; stMonth=thisMonth(); goView("stats"); };
 $("pCatMore").onclick=()=>{ stScope="mine"; stMonth=thisMonth(); goView("stats"); };
 function statItems(){
   /* [{date,cur,amount,cat,catLabel,payer}] in the chosen scope */
@@ -3531,7 +3533,7 @@ function renderCash_(){
   /* panels */
   for(const [k,id] of [["b","cashB"],["w","cashW"],["a","cashA"],["x","cashX"],["r","cashR"],["d","cashD"],["f","cashF"]]) if(!$("addSlot").contains($(id))) $(id).hidden=cashForm!==k;
   for(const [k,id] of [["b","cashBBtn"],["w","cashWBtn"],["a","cashABtn"],["x","cashXBtn"],["r","cashRBtn"],["d","cashDBtn"],["f","cashFBtn"]]) $(id).setAttribute("aria-pressed",String(cashForm===k));
-  if(cashForm==="a"||cashForm==="r"||cashForm==="d"||cashForm==="f") $("cashMoreBox").hidden=false;
+  if(cashForm==="a"||cashForm==="r") $("cashMoreBox").hidden=false;
   setCurBtn("cfCur",cur.cf||S.localCur);
   seg($("cdKind"),[["money",TX("💵 כסף")],["passport",TX("🛂 דרכון")],["other",TX("📄 משהו אחר")]],v=>v===cdKind,v=>{ cdKind=v; renderCash(); });
   { const money=cdKind==="money"; $("cdMoney").hidden=!money; $("cdPmBox").hidden=!money; $("cdWhat").hidden=cdKind!=="other";
@@ -4438,8 +4440,10 @@ if(readParam("welcome")!==null){ landing(!!SPACE); return; }
 if(!SPACE){ noSpace(); return; }
 try{ const pr=db.enablePersistence&&db.enablePersistence({synchronizeTabs:true}); if(pr&&pr.catch) pr.catch(()=>{}); }catch(e){}
 if("serviceWorker" in navigator&&location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
-function netNote(){ $("netNote").hidden=navigator.onLine!==false; }
+function netNote(){ $("netNote").hidden=navigator.onLine!==false; syncDot(); }
 window.addEventListener("online",netNote); window.addEventListener("offline",netNote); netNote();
+/* every save marks the dot "saving" until Firestore says all pending writes reached the server (offline: until reception is back) */
+try{ const FS=firebase.firestore; for(const [C,ms] of [[FS.DocumentReference,["set","update","delete"]],[FS.WriteBatch,["commit"]]]) if(C&&C.prototype) for(const m of ms){ const o=C.prototype[m]; if(typeof o==="function") C.prototype[m]=function(){ const r=o.apply(this,arguments); setTimeout(syncCheck,0); return r; }; } }catch(e){}
 let gotMeta=false, gotItems=false, firstMeta=true;
 const ready=()=>{
   if(gotMeta&&gotItems&&!loaded){
@@ -4483,6 +4487,7 @@ metaRef().onSnapshot(async s=>{
 let firstItems=true;
 EXP().onSnapshot({includeMetadataChanges:true},snap=>{
   PENDING=new Set(snap.docs.filter(d=>d.metadata&&d.metadata.hasPendingWrites).map(d=>d.id));
+  syncDot();
   if(!firstItems&&loaded&&me&&snap.docChanges) for(const ch of snap.docChanges()){
     const d=ch.doc.data(); if(ch.type!=="added"||!d||d.deleted||tripOf(d)!==curTrip||d.kind==="private"||!d.by||d.by===me||(ch.doc.metadata&&ch.doc.metadata.hasPendingWrites)) continue;
     toast("🔔 "+nm(d.by)+" "+(fem(d.by)?TX("הוסיפה"):TX("הוסיף"))+": "+(d.kind==="transfer"?TX("העברה ל")+nm(d.to):(d.desc||TX("הוצאה")))+" "+fmt(+d.amount,d.cur));
