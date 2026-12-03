@@ -681,6 +681,8 @@ function convHint(amtId,c,outId){
   const a=parseFloat(String($(amtId).value).replace(/,/g,""));
   $(outId).textContent= a>0&&c!=="ILS" ? "≈ "+fmt(conv(a,c,"ILS"),"ILS")+(S.localCur!==c&&S.localCur!=="ILS"?"  ·  ≈ "+fmt(conv(a,c,S.localCur),S.localCur):"") : "";
 }
+/* a share that is not zero never reads "0%" */
+function pctTxt(v,t){ const p=t>0?v/t*100:0; return p>0&&p<0.5?"<1%":Math.round(p)+"%"; }
 function catBars(el,panel,cats){
   const ent=Object.entries(cats).sort((x,y)=>y[1]-x[1]); const total=ent.reduce((s,[,v])=>s+v,0);
   $(panel).hidden=!ent.length; if(!ent.length) return;
@@ -688,7 +690,7 @@ function catBars(el,panel,cats){
   for(const [k,v] of ent){
     const r=document.createElement("div"); r.className="cat";
     r.innerHTML=`<span></span><div class="bar"><i style="width:${(v/max*100).toFixed(1)}%"></i></div><b class="num"></b>`;
-    r.children[0].textContent=catName(k); r.children[2].textContent=fmt(v,showCur)+" · "+Math.round(v/total*100)+"%";
+    r.children[0].textContent=catName(k); r.children[2].textContent=fmt(v,showCur)+" · "+pctTxt(v,total);
     $(el).appendChild(r);
   }
 }
@@ -707,6 +709,12 @@ function timeOf(it){
   try{ return new Date(it.createdAt).toLocaleTimeString(LOC,it.tz?{...o,timeZone:it.tz}:o); }catch(e){ return new Date(it.createdAt).toLocaleTimeString(LOC,o); }
 }
 function withTime(it,txt){ const t=timeOf(it); return t? "🕒 "+t+" · "+txt : txt; }
+/* meta lines under a row: each " · " part stays whole, so a line never starts or ends with a lone dot (the text itself is unchanged) */
+function segMeta(m){ const s=m.textContent; if(m.dataset.seg===s&&m.firstElementChild) return; const parts=s.split(" · ").filter(p=>p.trim()); if(parts.length<2){ m.dataset.seg=s; m.classList.remove("segs"); return; }
+  const inn=document.createElement("span"); inn.className="ms-in"; parts.forEach((p,i)=>{ const sp=document.createElement("span"); sp.className="ms"; if(i){ const d=document.createElement("i"); d.className="sd"; d.textContent=" · "; d.setAttribute("aria-hidden","true"); sp.appendChild(d); } sp.appendChild(document.createTextNode(p)); inn.appendChild(sp); });
+  m.classList.add("segs"); m.replaceChildren(inn); m.dataset.seg=m.textContent; }
+const SEG_SEL=".row .main>div.m";
+try{ new MutationObserver(rs=>{ for(const r of rs){ const t=r.target; if(t.nodeType===1&&t.matches(SEG_SEL)){ segMeta(t); continue; } r.addedNodes.forEach(n=>{ if(n.nodeType!==1) return; if(n.matches(SEG_SEL)) segMeta(n); else if(n.firstElementChild) n.querySelectorAll(SEG_SEL).forEach(segMeta); }); } }).observe(document.body,{childList:true,subtree:true}); }catch(e){}
 /* how it was paid, on every expense row; old entries without a mark count as cash, so they say so */
 function pmText(it){ if(!it||it.kind==="transfer"||it._fee) return ""; if(it.pm==="bank") return TX("🏦 מהבנק"); if(it.pm==="deposit") return TX("🔒 מהפיקדון"); return it.pm==="card" ? TX("💳 כרטיס")+(feeRate(it)?TX(" · עמלה\u00a0")+feePct():"") : TX("💵 מזומן"); }
 /* the search: every word must match something about the expense — what, who, category, how paid, amount,
@@ -1907,7 +1915,7 @@ function renderSofar(){
       n.onclick=()=>{ buzz(5); toast(leftOut.slice(0,6).map(it=>(it.desc||TX("הוצאה"))+" "+fmt(V(it),showCur)+TX(" · מסומנת ")+locName(PC.effLoc(it))).join(" • ")+(leftOut.length>6?" • …":"")+TX(" — אפשר לשנות מדינה בעריכת ההוצאה"),null,null,9000); }; } }
   { const bb=$("sfBud"), r= personal ? budgetCalc() : null; bb.hidden=!r;
     if(r){ bb.querySelector(".t").textContent= r.left<0 ? TX("עברת את התקציב ב-")+fmt(-r.left,r.cur) : TX("נשארו ")+fmt(r.left,r.cur)+TX(" מהתקציב");
-      { const W=worthCalc(r); bb.querySelector(".w").textContent= W.cash.length||W.depW>0.004 ? (W.depW>0.004?(W.cash.length?TX("· עם המזומן והפיקדון "):TX("· עם הפיקדון ")):TX("· עם המזומן "))+fmt(W.total,W.cur) : ""; }
+      { const W=worthCalc(r); bb.querySelector(".w").textContent= W.cash.length||W.depW>0.004 ? ((W.depW>0.004?(W.cash.length?TX("· עם המזומן והפיקדון "):TX("· עם הפיקדון ")):TX("· עם המזומן "))+fmt(W.total,W.cur)).replace(/^·\s*/,"") : ""; }
       { const rw=runwayCalc(r), el=bb.querySelector(".rw"); el.hidden=!(rw&&rw.days!=null); if(rw&&rw.days!=null) el.textContent=TX("⏳ בקצב הזה הכסף מספיק לעוד כ-")+rw.days.toLocaleString("en-US")+TX(" ימים")+runwayLong(rw.days)+TX(" · עד ")+rw.until; }
       bb.querySelector("i").style.width=Math.round((1-r.pct)*100)+"%"; bb.classList.toggle("warn",r.left>=0&&r.left<r.amount*0.15); bb.classList.toggle("over",r.left<0); } }
   /* the personal screen has no other card with the currency switch now */
@@ -2808,7 +2816,7 @@ function renderStats(){
     const r=document.createElement("div"); r.className="cat";
     r.innerHTML='<span></span><div class="bar"><i></i></div><span class="amtpct"><b class="num"></b><small class="num"></small></span>';
     r.children[0].textContent=catName(k); r.querySelector("i").style.width=(v/cmax*100).toFixed(1)+"%";
-    r.querySelector("b").textContent=fmt(v,showCur); r.querySelector("small").textContent=Math.round(v/(tot||1)*100)+"%";
+    r.querySelector("b").textContent=fmt(v,showCur); r.querySelector("small").textContent=pctTxt(v,tot||1);
     r.title=catName(k)+": "+fmt(v,showCur); C.appendChild(r);
   }
   /* by country, across the whole trip */
@@ -2848,7 +2856,7 @@ function renderStats(){
       const r=document.createElement("div"); r.className="cat";
       r.innerHTML='<span></span><div class="bar"><i></i></div><span class="amtpct"><b class="num"></b><small class="num"></small></span>';
       r.children[0].textContent=nm(id); r.querySelector("i").style.width=(v/pmax*100).toFixed(1)+"%";
-      r.querySelector("b").textContent=fmt(v,showCur); r.querySelector("small").textContent=Math.round(v/(tot||1)*100)+"%"; Pp.appendChild(r);
+      r.querySelector("b").textContent=fmt(v,showCur); r.querySelector("small").textContent=pctTxt(v,tot||1); Pp.appendChild(r);
     }
   }
 }
@@ -3534,7 +3542,7 @@ function renderCash_(){
   seg($("caMode"),[["count",TX("🔢 יש לי בארנק")],["minus",TX("➖ הורדה")],["plus",TX("➕ הוספה")]],v=>v===caMode,v=>{ caMode=v; renderCash(); });
   const c=cur.ca||S.localCur;
   $("caNow").textContent=TX("לפי האפליקציה: ")+fmt(bal[c]||0,c);
-  $("caAmt").placeholder= caMode==="count" ? TX("כמה יש בארנק עכשיו") : caMode==="minus" ? TX("כמה להוריד (הוצאה שלא נרשמה)") : TX("כמה להוסיף");
+  $("caAmt").placeholder= caMode==="count" ? TX("כמה יש בארנק עכשיו") : caMode==="minus" ? TX("כמה להוריד (הוצאה שלא נרשמה)") : TX("כמה להוסיף"); requestAnimationFrame(()=>fitPh($("caAmt")));
   $("cashRText").textContent= curs.length ? TX("האיפוס מאפס את היתרה ל-0 (")+curs.map(k=>fmt(bal[k],k)).join(", ")+TX("). זה נרשם בהיסטוריה, ואפשר לבטל דרך המחיקה.") : TX("הארנק כבר על 0.");
 }
 let CASHBAL={}, caMode="count";
@@ -3550,7 +3558,12 @@ async function cashSave(entry){
   return run(()=>EXP().doc(uid("w")).set(doc));
 }
 const num=id=>parseFloat(String($(id).value).replace(/,/g,""));
-function openCash(k,focus){ cashForm= cashForm===k?null:k; renderCash(); if(cashForm&&focus) $(focus).focus(); }
+function openCash(k,focus){ cashForm= cashForm===k?null:k; renderCash(); if(cashForm&&focus) $(focus).focus(); if(cashForm) requestAnimationFrame(()=>document.querySelectorAll("#cashCard .amount input").forEach(fitPh)); }
+/* a long hint inside a money field shrinks to fit the field instead of being cut off */
+function fitPh(e){ try{ if(!e) return; e.classList.remove("ph-fit"); const w=e.clientWidth; if(!w||!e.placeholder) return; const cs=getComputedStyle(e), ps=getComputedStyle(e,"::placeholder");
+  const c=fitPh.c||(fitPh.c=document.createElement("canvas").getContext("2d")); c.font=ps.fontWeight+" "+ps.fontSize+" "+cs.fontFamily;
+  const tw=c.measureText(e.placeholder).width, av=w-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-4;
+  if(tw>av){ e.style.setProperty("--phfs",Math.max(12,Math.floor(parseFloat(ps.fontSize)*av/tw))+"px"); e.classList.add("ph-fit"); } }catch(x){} }
 let cbList=[];
 function renderCB(){ const R=$("cbRows"); R.innerHTML="";
   cbList.forEach((row,i)=>{ const d=document.createElement("div"); d.className="amount cb-row";

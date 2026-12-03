@@ -15,13 +15,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261128101444"></script>
+<script src="theme.js?v=20261203153657"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
   --bg:#F3F1FF; --surface:#FFFFFF; --surface-2:#EEEAFE; --ink:#1E1640; --muted:#575079; --line:#E1DCF7;
   --brand:#6C4BFF; --brand-ink:#FFFFFF; --hot:#FF4D8D; --sun:#FFC93C; --sun-ink:#3A2600; --mint:#14C9A5;
-  --good:#0E9F7E; --bad:#E5484D;
+  --good:#0A8467; --bad:#D63A40;
   --grad:linear-gradient(135deg,#6C4BFF 0%,#B84DFF 55%,#FF4D8D 100%);
   --grad-ink:#FFFFFF;
   --shadow:0 14px 34px -16px rgba(76,52,200,.45);
@@ -67,7 +67,7 @@ h2{font-size:1.2rem}
 /* buttons */
 .btn{font:inherit;font-weight:500;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:9px 16px;cursor:pointer;transition:transform .12s ease,box-shadow .2s ease}
 .btn:active{transform:scale(.97)}
-.btn.primary{background:var(--grad);color:var(--grad-ink);border-color:transparent;box-shadow:var(--shadow)}
+.btn.primary{background:var(--grad) border-box;color:var(--grad-ink);border-color:transparent;box-shadow:var(--shadow)}
 .btn.sun{background:var(--sun);color:var(--sun-ink);border-color:var(--sun)}
 .btn.small{padding:5px 12px;font-size:.88rem}
 .btn.big{font-size:1.1rem;padding:14px 20px;font-family:var(--display);font-weight:600}
@@ -928,8 +928,8 @@ small .pd{font-family:var(--display);font-weight:700;color:var(--ink);font-size:
 .sf-budget .go{color:var(--muted)}
 
 /* bigger touch areas for small controls, same look */
-.bd-toggle,#catMore,.card-head .link,.quick .link,.bud-head .link,.hero-visa{position:relative}
-.bd-toggle::after,#catMore::after,.card-head .link::after,.quick .link::after,.bud-head .link::after,.hero-visa::after{content:"";position:absolute;inset:-8px -3px}
+.bd-toggle,#catMore,#dMore,details.fold-note>summary,.card-head .link,.quick .link,.bud-head .link,.hero-visa{position:relative}
+.bd-toggle::after,#catMore::after,#dMore::after,details.fold-note>summary::after,.card-head .link::after,.quick .link::after,.bud-head .link::after,.hero-visa::after{content:"";position:absolute;inset:-8px -3px}
 .sf-top{padding-block:6px;margin-block:-6px}
 
 /* simpler account sheet: long sections fold */
@@ -1221,6 +1221,19 @@ body.globe-open #tabbar,body.globe-open #fabs{visibility:hidden}
 .glc-split{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .glc-split div{display:flex;justify-content:space-between;align-items:center;background:#EFFBF7;border-radius:12px;padding:6px 10px}
 .glc-split b{font:800 .95rem var(--display,inherit)}.glc-split small{font-size:.75rem;color:#4A6B63}
+/* UX polish, Dec 2026: numbers sit under their labels, even chip rows, tidy meta lines */
+html[dir=rtl] :is(.sf-row,.ticket .stats,.rec) b,html[dir=rtl] table.daily td.num{text-align:right}
+html[dir=rtl] table.daily :is(th,td):first-child,html[dir=ltr] table.daily :is(th,td):last-child{padding-right:0}
+html[dir=rtl] table.daily :is(th,td):last-child,html[dir=ltr] table.daily :is(th,td):first-child{padding-left:0}
+.ticket .debt>.btn.nudge:only-child{flex:1;padding:9px 14px;font-weight:700}
+.bud-main{display:flex;flex-direction:column;gap:10px}
+#feeSeg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#feeSeg button{padding-inline:4px}
+.amount input.ph-fit::placeholder{font-size:var(--phfs)}
+.row .m.segs{clip-path:inset(-6px 0)}
+.row .m.segs .ms-in{display:block;margin-inline-start:-.75em}
+.row .m.segs .ms{display:inline-block;position:relative;padding-inline-start:.75em;max-width:100%;box-sizing:border-box}
+.row .m.segs .sd{position:absolute;inset-inline-start:0;top:0;width:.75em;text-align:center;font-style:normal;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1929,12 +1942,12 @@ body.globe-open #tabbar,body.globe-open #fabs{visibility:hidden}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261128101444">
-<script src="config.js?v=20261128101444"></script>
-<script src="i18n.js?v=20261128101444"></script>
-<script src="motion.js?v=20261128101444"></script>
-<script src="fx.js?v=20261128101444"></script>
-<script src="cinema.js?v=20261128101444"></script>
-<script src="app.js?v=20261128101444"></script>
+<meta name="app-v" content="20261203153657">
+<script src="config.js?v=20261203153657"></script>
+<script src="i18n.js?v=20261203153657"></script>
+<script src="motion.js?v=20261203153657"></script>
+<script src="fx.js?v=20261203153657"></script>
+<script src="cinema.js?v=20261203153657"></script>
+<script src="app.js?v=20261203153657"></script>
 </body>
 </html>
