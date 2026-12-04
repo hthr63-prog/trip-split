@@ -567,15 +567,7 @@ function renderTicket(){
     for(const d of mine){
       const row=document.createElement("div"); row.className="debt";
       const b=document.createElement("button"); b.type="button"; b.className="btn settle"; b.textContent=TX("✓ סמנו ש")+nm(d.from)+" "+g.transferred(d.from)+(EN?" to ":TX(" ל"))+nm(d.to)+" "+fmt(d.amt,showCur);
-      b.onclick=()=>{ buzz(6); row.innerHTML=""; row.classList.add("ask");
-        const q=document.createElement("span"); q.className="ask-q"; q.textContent=TX("איך ")+(fem(d.from)?TX("היא העבירה"):TX("הוא העביר"))+"?"; row.appendChild(q);
-        const mk=(txt,pm,c)=>{ const x=document.createElement("button"); x.type="button"; x.className="btn small"; x.textContent=txt; x.onclick=()=>addTransfer(d.from,d.to,Math.round(conv(d.amt,showCur,c)*100)/100,pm,c); row.appendChild(x); };
-        /* cash changes hands in a real currency: offer the local one too, so the wallet gets the right notes */
-        const lc=S.localCur;
-        if(lc&&lc!==showCur){ mk("💵 "+fmt(conv(d.amt,showCur,lc),lc)+TX(" במזומן"),"cash",lc); mk("💵 "+fmt(d.amt,showCur)+TX(" במזומן"),"cash",showCur); }
-        else mk(TX("💵 מזומן"),"cash",showCur);
-        mk(TX("🏦 העברה לחשבון"),"bank",showCur);
-        const no=document.createElement("button"); no.type="button"; no.className="link"; no.textContent="ביטול"; no.onclick=()=>renderAll(); row.appendChild(no); };
+      b.onclick=()=>{ buzz(6); payForm(row,d); };
       if(big(d)) b.classList.add("nudge");
       row.appendChild(b); D.appendChild(row);
       b.dataset.share="• "+nm(d.from)+" "+(fem(d.from)?TX("צריכה"):TX("צריך"))+TX(" להעביר ל")+nm(d.to)+" "+fmt(d.amt,showCur);
@@ -594,6 +586,49 @@ function renderTicket(){
       if(navigator.share) navigator.share({text:txt}).catch(()=>{}); else location.href="https://wa.me/?text="+encodeURIComponent(txt); };
     D.appendChild(sh); }
   showinRow($("showin"));
+}
+/* settling: all of the debt or part of it, in any currency, in cash, Bit or a bank transfer */
+function payForm(row,d){
+  row.innerHTML=""; row.classList.add("ask","payf");
+  const el=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
+  /* the currencies people actually hand over: what is shown now, the local cash, shekels, dollars */
+  const curs=[...new Set([showCur,S.localCur,"ILS","USD"])].filter(c=>c&&CUR[c]);
+  const st={cur:showCur,pm:"bank",via:"",typed:false};
+  const r2c=v=>Math.round(v*100)/100;
+  const q=el("span","ask-q",TX("כמה ")+(fem(d.from)?TX("היא העבירה"):TX("הוא העביר"))+TX(" ואיך?"));
+  const line=el("div","pf-line");
+  const inp=el("input","num pf-amt"); inp.id="pfAmt"; inp.inputMode="decimal"; inp.autocomplete="off"; inp.setAttribute("aria-label",TX("כמה הועבר"));
+  const all=el("button","btn small pf-all",TX("הכול")); all.type="button";
+  line.append(inp,all);
+  const cr=el("div","seg pf-seg"); cr.id="pfCur"; cr.setAttribute("aria-label",TX("באיזה מטבע"));
+  const pr=el("div","seg pf-seg"); pr.id="pfPm"; pr.setAttribute("aria-label",TX("איך הועבר"));
+  const left=el("div","pf-left"); left.id="pfLeft"; left.setAttribute("aria-live","polite");
+  const ok=el("button","btn pf-ok"); ok.type="button"; ok.id="pfOk";
+  const no=el("button","link",TX("ביטול")); no.type="button"; no.onclick=()=>renderAll();
+  const amt=()=>parseFloat(String(inp.value).replace(/,/g,""))||0;
+  const setFull=()=>{ inp.value=String(r2c(conv(d.amt,showCur,st.cur))); st.typed=false; };
+  /* a different currency: a typed amount is converted at today's rate, an untouched one becomes the full debt */
+  const toCur=c=>{ const was=st.cur; st.cur=c; if(st.typed) inp.value=String(r2c(conv(amt(),was,c))); else setFull(); };
+  const upd=()=>{ const a=amt(), rest=r2c(d.amt-conv(a,st.cur,showCur));
+    left.classList.toggle("over",a>0&&rest<-Math.max(0.01,d.amt*0.005));
+    if(!(a>0)) left.textContent=TX("כמה הועבר?");
+    else if(Math.abs(rest)<=Math.max(0.01,d.amt*0.005)) left.textContent=TX("סוגר את כל החוב 🎉");
+    else if(rest>0) left.textContent=TX("נשאר לסגור אחרי זה: ")+fmt(rest,showCur);
+    else left.textContent=TX("יותר מהחוב ב-")+fmt(-rest,showCur)+TX(". ההפרש יירשם כחוב לכיוון השני");
+    ok.disabled=!(a>0);
+    ok.textContent="✓ "+nm(d.from)+" "+g.transferred(d.from)+(a>0?" "+fmt(a,st.cur):"")+" "+(st.via==="bit"?TX("בביט"):st.pm==="cash"?TX("במזומן"):TX("בהעברה")); };
+  const draw=()=>{
+    seg(cr,curs.map(c=>[c,((CUR[c].sym||"")+" "+c).trim()]),v=>v===st.cur,v=>{ toCur(v); if(v!=="ILS"&&st.via==="bit"){ st.via=""; } draw(); });
+    /* Bit moves shekels out of a bank account: it counts like a bank transfer, in shekels */
+    seg(pr,[["cash",TX("💵 מזומן")],["bit",TX("📱 ביט")],["bank",TX("🏦 העברה לחשבון")]],v=>v===(st.via||st.pm),v=>{
+      if(v==="bit"){ st.pm="bank"; st.via="bit"; if(st.cur!=="ILS") toCur("ILS"); } else { st.pm=v; st.via=""; } draw(); });
+    upd(); };
+  inp.oninput=()=>{ st.typed=true; upd(); };
+  all.onclick=()=>{ buzz(6); setFull(); upd(); };
+  ok.onclick=()=>{ const a=r2c(amt()); if(!(a>0)) return; ok.disabled=true; addTransfer(d.from,d.to,a,st.pm,st.cur,st.via); };
+  row.append(q,line,cr,pr,left,ok,no);
+  setFull(); draw();
+  setTimeout(()=>{ try{ inp.focus({preventScroll:true}); inp.select(); }catch(e){} },60);
 }
 function setShow(c){ showCur=c; showPick=c; try{ sessionStorage.setItem("trip-show",c); }catch(e){} SHOWOPEN.clear(); renderAll(); }
 
@@ -723,7 +758,7 @@ function matches(it,q){
   const place= loc==="prep" ? TX("לפני הטיול הכנות הכנה") : loc==="?" ? TX("לא ידוע") : (CTRY[loc]||locName(loc));
   const town= it.town || (()=>{ const k=PC.stayOf(it); return k>=0&&PC.stays[k] ? PC.stays[k].n : ""; })();
   const dates= it.date ? [+d+"."+(+m),+d+"/"+(+m),+d+"."+(+m)+"."+y.slice(2),it.date,monthName(y+"-"+m,true)].join(" ") : "";
-  const hay=norm([it.desc,pmText(it),it.pm==="card"?TX("כרטיס אשראי"):it.pm==="cash"?TX("מזומן"):"",catName(catKey(it)),it.catLabel||"",payName(it),it.payer===EACH?active().map(p=>p.name).join(" "):"",it.to?nm(it.to):"",it.kind==="transfer"?TX("העברה"):"",it.cur,CUR[it.cur]?.name,String(it.amount),dayLabel(it.date),dates,place,town].join(" "));
+  const hay=norm([it.desc,pmText(it),it.pm==="card"?TX("כרטיס אשראי"):it.pm==="cash"?TX("מזומן"):"",catName(catKey(it)),it.catLabel||"",payName(it),it.payer===EACH?active().map(p=>p.name).join(" "):"",it.to?nm(it.to):"",it.kind==="transfer"?TX("העברה"):"",it.via==="bit"?TX("ביט"):"",it.cur,CUR[it.cur]?.name,String(it.amount),dayLabel(it.date),dates,place,town].join(" "));
   const val=spend(it);
   return q.split(" ").filter(Boolean).every(w=>{
     let r=w.match(/^([<>])=?(\d+(?:\.\d+)?)$/); if(r) return r[1]===">" ? val>=+r[2] : val<=+r[2];
@@ -856,7 +891,7 @@ function renderLedger_(){
     const dot=catTile(it, it.kind==="transfer"||it.payer===EACH?null:it.payer);
     const main=document.createElement("div"); main.className="main";
     const t=document.createElement("div"); t.className="t"; const m=document.createElement("div"); m.className="m";
-    if(it.kind==="transfer"){ t.textContent="💸 "+nm(it.payer)+" "+g.transferred(it.payer)+(EN?" to ":TX(" ל"))+nm(it.to); m.textContent=withTime(it,TX("סגירת חשבון")+(it.pm==="cash"?TX(" · 💵 מזומן"):it.pm==="bank"?TX(" · 🏦 העברה לחשבון"):"")); }
+    if(it.kind==="transfer"){ t.textContent="💸 "+nm(it.payer)+" "+g.transferred(it.payer)+(EN?" to ":TX(" ל"))+nm(it.to); m.textContent=withTime(it,TX("סגירת חשבון")+(it.pm==="cash"?TX(" · 💵 מזומן"):it.via==="bit"?TX(" · 📱 ביט"):it.pm==="bank"?TX(" · 🏦 העברה לחשבון"):"")); }
     else{ t.textContent=(PENDING.has(it.id)?"⏳ ":"")+(it.desc||TX("הוצאה")); if(notesOf(it).length){ const nb=document.createElement("button"); nb.type="button"; nb.className="note-badge"+(noteUnseen(it)?" new":""); nb.textContent="💬 "+notesOf(it).length; nb.setAttribute("aria-label",notesOf(it).length+TX(" הערות")); nb.onclick=e=>{ e.stopPropagation(); showNotes(it); }; t.appendChild(nb); } m.textContent=withTime(it,spreadNote(it)+(it.payer===EACH?TX("👫 כל אחד שילם על עצמו"):nm(it.payer)+" "+g.paid(it.payer))+" · "+pmText(it)+(feeRate(it)?TX("\u00a0מתחלקת"):"")+" · "+splitText(it)+" · "+catName(catKey(it)).replace(/^\S+\s/,"")); }
     main.append(t,m);
     const right=document.createElement("div"); right.className="r";
@@ -2113,13 +2148,13 @@ async function save(){
   if(ok){ done($("saveBtn")); setTimeout(checkStreak,400); }
   if(ok){ const keep=$("fDate").value; resetForm(); $("fDate").value=keep; if(!$("addSheet").hidden) closeSheet("addSheet"); }
 }
-async function addTransfer(from,to,amt,pm,tc){
+async function addTransfer(from,to,amt,pm,tc,via){
   const showCur_=showCur; const showCur2=tc||showCur_;
   const id=uid("t");
-  const ok=await run(()=>EXP().doc(id).set({kind:"transfer",amount:amt,cur:showCur2,rIls:rateNow(showCur2),payer:from,to,pm:pm==="cash"?"cash":"bank",date:todayStr(),createdAt:Date.now(),tz:hereTz(),loc:defLoc(),by:me||null,trip:curTrip}));
+  const ok=await run(()=>EXP().doc(id).set({kind:"transfer",amount:amt,cur:showCur2,rIls:rateNow(showCur2),payer:from,to,pm:pm==="cash"?"cash":"bank",...(via==="bit"?{via:"bit"}:{}),date:todayStr(),createdAt:Date.now(),tz:hereTz(),loc:defLoc(),by:me||null,trip:curTrip}));
   if(ok){ setTimeout(()=>{ const c=compute(); if(!c.debts.length){ kissFx(from,to); setTimeout(confetti,900); } flash($("ticket"),"glow",900); },60); buzz([12,60,12]); }
   if(ok) notifyOthers("💸 "+nm(from)+" "+g.transferred(from)+(EN?" to ":TX(" ל"))+nm(to)+" "+fmt(amt,showCur2));
-  if(ok) toast(TX("💸 נרשם: ")+nm(from)+" "+g.transferred(from)+(EN?" to ":TX(" ל"))+nm(to)+" "+fmt(amt,showCur2)+(pm==="cash"?TX(" במזומן · עודכן בארנק"):TX(" בהעברה · עודכן בתקציב")),"ביטול",()=>run(()=>EXP().doc(id).delete()).then(k=>{ if(k) toast(TX("ההעברה בוטלה")); }));
+  if(ok) toast(TX("💸 נרשם: ")+nm(from)+" "+g.transferred(from)+(EN?" to ":TX(" ל"))+nm(to)+" "+fmt(amt,showCur2)+(pm==="cash"?TX(" במזומן · עודכן בארנק"):via==="bit"?TX(" בביט · עודכן בתקציב"):TX(" בהעברה · עודכן בתקציב")),"ביטול",()=>run(()=>EXP().doc(id).delete()).then(k=>{ if(k) toast(TX("ההעברה בוטלה")); }));
 }
 let toastTimer=null;
 function toast(msg,actLabel,act,ms){
