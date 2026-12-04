@@ -523,6 +523,50 @@ const SETTLE_AT=500;   /* ₪ */
 /* once a day per phone, a short note when the debt crosses the line */
 function settleToast(d){ const k="trip-nudge-"+todayStr(); if(load(k)) return; store(k,"1");
   setTimeout(()=>toast("🤝 "+(d.to===me?nm(d.from)+" "+g.owes(d.from)+TX(" לך "):g.you(me)+" "+g.owes(me)+TX(" ל")+nm(d.to)+" ")+fmt(d.amt,showCur)+TX(". אולי זה זמן לסגור חשבון"),TX("לסגירה"),()=>{ const b=document.querySelector("#debts .btn.nudge"); if(b){ b.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(()=>b.click(),450); } }),1800); }
+/* the transfers between two people (or all of them), newest first */
+function transfersOf(a,b){ return S.items.filter(it=>it.kind==="transfer"&&(+it.amount>0)&&(!a||((it.payer===a&&it.to===b)||(it.payer===b&&it.to===a)))).sort((x,y)=>(y.date||"").localeCompare(x.date||"")||(y.createdAt||0)-(x.createdAt||0)); }
+function trWay(it){ return it.pm==="cash"?"cash":it.via==="bit"?"bit":"bank"; }
+function shortDate(s){ const p=String(s||"").split("-"); return p.length===3?(+p[2])+"."+(+p[1]):""; }
+function daysSince(s){ if(!s) return 0; const a=new Date(s+"T12:00:00"), b=new Date(todayStr()+"T12:00:00"); return Math.round((b-a)/864e5); }
+/* a ready message asking for what is still owed: shekels first, since Bit and bank transfers are in shekels */
+function payRequest(d){
+  const ils_=conv(d.amt,showCur,"ILS"), x=fmt(ils_,"ILS")+(showCur!=="ILS"?" ("+fmt(d.amt,showCur)+")":"");
+  const had=transfersOf(d.from,d.to).length>0, trip=S.trip||TX("הטיול");
+  const txt=EN?"Hi "+nm(d.from)+" 🙂\n"+(had?x+" is still open for "+trip:"By "+trip+", you owe me "+x)+"\nBit or a bank transfer is fine 🙏"
+    :"היי "+nm(d.from)+" 🙂\n"+(had?"נשאר "+x+" לסגור על "+trip:"לפי "+trip+" "+(fem(d.from)?"את חייבת לי ":"אתה חייב לי ")+x)+"\nאפשר בביט או בהעברה 🙏";
+  if(navigator.share) navigator.share({text:txt}).catch(()=>{}); else location.href="https://wa.me/?text="+encodeURIComponent(txt);
+  return txt;
+}
+/* once a day: some days after the last transfer, if something is still open, say so quietly. Shares the day's key with settleToast */
+function openDebtToast(d){
+  const k="trip-nudge-"+todayStr(); if(load(k)) return true;
+  const last=transfersOf(d.from,d.to)[0]; if(!last||daysSince(last.date)<3||conv(d.amt,showCur,"ILS")<50) return false;
+  store(k,"1");
+  setTimeout(()=>toast((EN?"💸 Since the transfer on "+shortDate(last.date)+", "+fmt(d.amt,showCur)+" is still open with "+nm(d.to===me?d.from:d.to):"💸 מאז ההעברה ב-"+shortDate(last.date)+" נשאר "+fmt(d.amt,showCur)+" לסגור עם "+nm(d.to===me?d.from:d.to)),
+    d.to===me?TX("לבקש"):TX("לסגירה"),()=>{ if(d.to===me) payRequest(d); else { const b=document.querySelector("#debts .btn.settle"); if(b){ b.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(()=>b.click(),450); } } },9000),1800);
+  return true;
+}
+/* the list of transfers in the balance card: who, how much, how, and the totals per way */
+function trList(D){
+  const other=me?active().find(p=>p.id!==me)?.id:null, list=transfersOf(me,other); if(!list.length) return;
+  const open=!!window.__trOpen, w=document.createElement("div"); w.className="tr-wrap"+(open?" open":"");
+  const t=document.createElement("button"); t.type="button"; t.className="bd-toggle tr-toggle"; t.setAttribute("aria-expanded",String(open));
+  t.textContent=(open?"▴ ":"▾ ")+(me?TX("ההעברות בינינו"):TX("ההעברות"))+" ("+list.length+")"; t.onclick=()=>{ buzz(5); window.__trOpen=!open; renderAll(); }; w.appendChild(t);
+  if(open){
+    const WAY={cash:TX("💵 מזומן"),bit:TX("📱 ביט"),bank:TX("🏦 העברה")}, tot={}, by={};
+    const ul=document.createElement("ul"); ul.className="tr-list";
+    for(const it of list){ const v=conv(ils(it),"ILS",showCur), w_=trWay(it); tot[w_]=(tot[w_]||0)+v; by[it.payer]=(by[it.payer]||0)+v;
+      const li=document.createElement("li"); const a=document.createElement("span"); a.textContent=shortDate(it.date)+" · "+nm(it.payer)+" ← "+nm(it.to);
+      const b=document.createElement("b"); b.className="num"; b.textContent=fmt(+it.amount,it.cur||"ILS");
+      const c=document.createElement("small"); c.textContent=WAY[w_]; li.append(a,b,c); ul.appendChild(li); }
+    w.appendChild(ul);
+    const s=document.createElement("div"); s.className="tr-tot";
+    s.textContent=TX("סה״כ: ")+["cash","bit","bank"].filter(k=>tot[k]).map(k=>WAY[k]+" "+fmt(tot[k],showCur)).join(" · ");
+    w.appendChild(s);
+    const ids=Object.keys(by); if(ids.length>1){ const s2=document.createElement("div"); s2.className="tr-tot"; s2.textContent=ids.map(id=>nm(id)+" "+g.transferred(id)+" "+fmt(by[id],showCur)).join(" · "); w.appendChild(s2); }
+  }
+  D.appendChild(w);
+}
 function renderTicket(){
   const c=compute();
   const V=$("verdict"), D=$("debts"), B=$("breakdown"); V.innerHTML=""; D.innerHTML=""; B.innerHTML="";
@@ -562,14 +606,17 @@ function renderTicket(){
   const big=d=>conv(d.amt,showCur,"ILS")>=SETTLE_AT;
   if(loaded&&me&&mine.some(big)){ const d=mine.find(big), n=document.createElement("div"); n.className="settle-nudge"; n.setAttribute("role","note");
     n.textContent=TX("🤝 החוב עבר ")+fmt(SETTLE_AT,"ILS")+TX(". אולי זה זמן טוב לסגור חשבון");
-    D.appendChild(n); settleToast(d); }
+    D.appendChild(n); }
+  if(loaded&&me&&mine.length){ const d=mine[0]; if(!openDebtToast(d)&&mine.some(big)) settleToast(mine.find(big)); }
   if(canWrite){
     for(const d of mine){
       const row=document.createElement("div"); row.className="debt";
       const b=document.createElement("button"); b.type="button"; b.className="btn settle"; b.textContent=TX("✓ סמנו ש")+nm(d.from)+" "+g.transferred(d.from)+(EN?" to ":TX(" ל"))+nm(d.to)+" "+fmt(d.amt,showCur);
       b.onclick=()=>{ buzz(6); payForm(row,d); };
       if(big(d)) b.classList.add("nudge");
-      row.appendChild(b); D.appendChild(row);
+      row.appendChild(b);
+      if(me&&d.to===me){ const q=document.createElement("button"); q.type="button"; q.className="btn small ask-pay"; q.textContent=TX("📩 לבקש מ")+nm(d.from); q.onclick=()=>{ buzz(6); payRequest(d); }; row.appendChild(q); }
+      D.appendChild(row);
       b.dataset.share="• "+nm(d.from)+" "+(fem(d.from)?TX("צריכה"):TX("צריך"))+TX(" להעביר ל")+nm(d.to)+" "+fmt(d.amt,showCur);
     }
   }
@@ -582,9 +629,10 @@ function renderTicket(){
     }
   }
   if(D.children.length&&me){ const sh=document.createElement("button"); sh.type="button"; sh.className="btn small ghost share-bal"; sh.textContent=TX("📤 לשלוח את המאזן");
-    sh.onclick=()=>{ const lines=[...D.querySelectorAll(".debt .btn")].map(x=>x.dataset.share||""); const txt=(S.trip||TX("הטיול"))+" 💸\n"+V.textContent.trim()+"\n"+lines.join("\n");
+    sh.onclick=()=>{ const lines=[...D.querySelectorAll(".debt .btn.settle")].map(x=>x.dataset.share||""); const txt=(S.trip||TX("הטיול"))+" 💸\n"+V.textContent.trim()+"\n"+lines.join("\n");
       if(navigator.share) navigator.share({text:txt}).catch(()=>{}); else location.href="https://wa.me/?text="+encodeURIComponent(txt); };
     D.appendChild(sh); }
+  if(loaded) trList(D);
   showinRow($("showin"));
 }
 /* settling: all of the debt or part of it, in any currency, in cash, Bit or a bank transfer */
