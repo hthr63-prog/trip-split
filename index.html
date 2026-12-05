@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261205054726"></script>
+<script src="theme.js?v=20261205064326"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -752,7 +752,7 @@ html[dir=ltr] body{direction:ltr}html[dir=ltr] .rc-pbars{direction:ltr}html[dir=
 .row:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 /* balance: breakdown folded */
 .bd-toggle{font:inherit;background:none;border:0;color:inherit;opacity:.85;font-size:.85rem;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.breakdown:not(.open) .num{display:none}.ticket .breakdown .bd-list{list-style:none;margin:6px 0 0;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.12);display:grid;gap:4px;flex-basis:100%}.ticket .breakdown .bd-list li{display:block}.ticket .breakdown .bd-list small{opacity:.8}.ticket .breakdown .bd-hint{font-size:.8rem;opacity:.85}.ticket .breakdown .bd-tot{border-top:1px solid rgba(255,255,255,.3);padding-top:4px;margin-top:2px;font-weight:700}.ticket .payf .pf-dup{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.16);font-weight:600}.ticket .payf .pf-dup .btn{width:100%;min-height:44px}.recent button.fast{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface))}.recent button.fast:disabled{opacity:.6}
+.breakdown:not(.open) .num{display:none}.paidby{display:grid;gap:8px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));border:1px solid var(--line)}.paidby .pb-row{display:flex;align-items:center;gap:10px;font-weight:600}.paidby .pb-row span{flex:1;min-width:0}.paidby .pb-row input{width:9.5em;max-width:55%;font:inherit;font-size:1.1rem;font-weight:700;text-align:end;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);min-height:44px}.paidby .pb-note{font-size:.86rem;color:var(--muted)}.paidby .pb-note.bad{color:var(--bad,#C2410C);font-weight:600}.ca-sus{display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));border:1px solid var(--line)}.ca-sus .ca-gap{font-weight:700}.ca-sus .ca-s{all:unset;box-sizing:border-box;display:grid;gap:2px;padding:8px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--line);cursor:pointer;min-height:44px}.ca-sus div.ca-s{cursor:default}.ca-sus .ca-s.exact{border-color:var(--brand);border-width:2px}.ca-sus .ca-s small,.ca-sus .ca-tip{color:var(--muted);font-size:.82rem}.ticket .breakdown .bd-list{list-style:none;margin:6px 0 0;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.12);display:grid;gap:4px;flex-basis:100%}.ticket .breakdown .bd-list li{display:block}.ticket .breakdown .bd-list small{opacity:.8}.ticket .breakdown .bd-hint{font-size:.8rem;opacity:.85}.ticket .breakdown .bd-tot{border-top:1px solid rgba(255,255,255,.3);padding-top:4px;margin-top:2px;font-weight:700}.ticket .payf .pf-dup{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.16);font-weight:600}.ticket .payf .pf-dup .btn{width:100%;min-height:44px}.recent button.fast{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--surface))}.recent button.fast:disabled{opacity:.6}
 .tr-wrap{margin-top:8px;font-size:.88rem}.tr-list{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:4px}.tr-list li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:5px 10px;border-radius:10px;background:rgba(255,255,255,.12)}.tr-list li span{flex:1;min-width:0}.tr-list li small{opacity:.85}.tr-tot{font-size:.84rem;opacity:.92;margin-top:2px}.ticket .debt .btn.ask-pay{background:transparent}.share-bal{margin-top:6px;background:rgba(255,255,255,.16);color:inherit;border-color:rgba(255,255,255,.35)}
 /* date chips */
 .datechips{margin-bottom:6px}
@@ -1467,7 +1467,7 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
         <div class="fieldset spreadrow"><span class="hint">🗓️ לפרוס על כמה ימים? <small>(מלון לשבוע או אופנוע ששילמתם בסוף לא יקפיצו את הממוצע היומי)</small></span><div class="seg" id="fSpread"></div><div class="sprange" id="fSpreadFromL" hidden><label>מתאריך<input type="date" id="fSpreadFrom"></label><label>עד תאריך<input type="date" id="fSpreadTo"></label></div><small class="spinfo" id="fSpreadInfo"></small></div>
       </details>
       <div class="fieldset"><span class="hint">איך שולם?</span><div class="seg" id="fPm"></div></div>
-      <div class="fieldset"><span class="hint">מי שילם?</span><div class="seg" id="fPayer"></div></div>
+      <div class="fieldset"><span class="hint">מי שילם?</span><div class="seg" id="fPayer"></div><div class="paidby" id="fPaidBy" hidden></div></div>
       <div class="fieldset">
         <span class="hint">בין מי מתחלקים?</span>
         <div class="seg" id="fAmong"></div>
@@ -1621,6 +1621,7 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
           <div class="seg" id="caMode"></div>
           <div class="hint" id="caNow"></div>
           <div class="amount"><input id="caAmt" class="num" inputmode="decimal" aria-label="סכום"><button class="curbtn" id="caCur" type="button"></button></div>
+          <div class="ca-sus" id="caSus" aria-live="polite" hidden></div>
           <input id="caNote" maxlength="40" placeholder="הערה (לא חובה): למשל טיפ, מונית ששכחנו לרשום">
           <div class="err" id="caErr" hidden></div>
           <button class="btn primary" id="caSave" type="button">עדכון</button>
@@ -1970,12 +1971,12 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261205054726">
-<script src="config.js?v=20261205054726"></script>
-<script src="i18n.js?v=20261205054726"></script>
-<script src="motion.js?v=20261205054726"></script>
-<script src="fx.js?v=20261205054726"></script>
-<script src="cinema.js?v=20261205054726"></script>
-<script src="app.js?v=20261205054726"></script>
+<meta name="app-v" content="20261205064326">
+<script src="config.js?v=20261205064326"></script>
+<script src="i18n.js?v=20261205064326"></script>
+<script src="motion.js?v=20261205064326"></script>
+<script src="fx.js?v=20261205064326"></script>
+<script src="cinema.js?v=20261205064326"></script>
+<script src="app.js?v=20261205064326"></script>
 </body>
 </html>

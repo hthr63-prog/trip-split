@@ -143,8 +143,14 @@ function active(){ return S.people.filter(p=>!p.archived); }
 function nm(id){ return person(id)?.name||TX("מישהו"); }
 /* "each paid their own part": a shared expense (it counts in every total) that leaves no debt between you */
 const EACH="each";
-function paidShare(it,id){ if(!it) return 0; if(it.payer===EACH&&it.kind!=="transfer") return sharesOf(it)[id]||0; return it.payer===id?1:0; }
-function payName(it){ return it.payer===EACH ? TX("כל אחד על עצמו") : nm(it.payer); }
+/* several people paid one bill (150 + 10 for a taxi): paidBy {id: amount}. The split between them stays as chosen;
+   only who put the money down changes. "payer" stays the one who paid most, for older versions of the app. */
+function isMulti(it){ const pb=it&&it.kind!=="transfer"&&it.paidBy; return !!(pb&&typeof pb==="object"&&Object.keys(pb).filter(k=>+pb[k]>0).length>1); }
+function payFrac(it){ if(!it) return {}; if(it.kind==="transfer") return {[it.payer]:1};
+  if(isMulti(it)){ const pb=it.paidBy, ks=Object.keys(pb).filter(k=>+pb[k]>0), s=ks.reduce((a,k)=>a+(+pb[k]),0), o={}; for(const k of ks) o[k]=(+pb[k])/s; return o; }
+  if(it.payer===EACH) return sharesOf(it); return {[it.payer]:1}; }
+function paidShare(it,id){ if(!it) return 0; return payFrac(it)[id]||0; }
+function payName(it){ if(isMulti(it)) return Object.entries(it.paidBy).filter(([,v])=>+v>0).map(([k,v])=>nm(k)+" "+fmt(+v,it.cur)).join(" + "); return it.payer===EACH ? TX("כל אחד על עצמו") : nm(it.payer); }
 function pidx(id){ const i=S.people.findIndex(p=>p.id===id); return i<0?0:i%6; }
 function fem(id){ return person(id)?.g==="f"; }
 const g={
@@ -276,11 +282,11 @@ function compute(){
     /* older settle-ups (before rates were frozen) recorded what they closed per currency */
     if(it.kind==="transfer"&&!(it.rIls>0)&&it.vec&&typeof it.vec==="object"){ for(const c in it.vec){ const v=+it.vec[c]||0, b=conv(v,c,"ILS"); add(it.payer,c,v,b); add(it.to,c,-v,-b); } continue; }
     const c=it.cur||"ILS", vb=ils(it), sh=sharesOf(it), f=1+feeRate(it), v=(+it.amount||0)*f, vf=vb*f;
-    if(it.payer===EACH&&it.kind!=="transfer"){ for(const k in sh) add(k,c,v*sh[k],vf*sh[k]); } else add(it.payer,c,v,vf);
+    if(it.kind==="transfer") add(it.payer,c,v,vf); else { const pf=payFrac(it); for(const k in pf) add(k,c,v*pf[k],vf*pf[k]); }
     for(const k in sh) add(k,c,-v*sh[k],-vf*sh[k]);
     if(it.kind==="transfer") continue;
     const sv=spend(it); total+=sv;   /* shown totals: the same value as every other total (the 1% stays in the balance only) */
-    if(it.payer===EACH){ for(const k in sh) paid[k]=(paid[k]||0)+sv*sh[k]; } else paid[it.payer]=(paid[it.payer]||0)+sv;
+    { const pf=payFrac(it); for(const k in pf) paid[k]=(paid[k]||0)+sv*pf[k]; }
     for(const k in sh) share[k]=(share[k]||0)+sv*sh[k];
     const ck=it.cat||"other"; cats[ck]=(cats[ck]||0)+sv;
   }
@@ -659,7 +665,7 @@ function payForm(row,d){
   const el=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
   /* the currencies people actually hand over: what is shown now, the local cash, shekels, dollars */
   const curs=[...new Set([showCur,S.localCur,"ILS","USD"])].filter(c=>c&&CUR[c]);
-  const st={cur:showCur,pm:"bank",via:"",typed:false};
+  const st={cur:showCur,pm:"",via:"",typed:false};
   const r2c=v=>Math.round(v*100)/100;
   const q=el("span","ask-q",TX("כמה ")+(fem(d.from)?TX("היא העבירה"):TX("הוא העביר"))+TX(" ואיך?"));
   const line=el("div","pf-line");
@@ -681,7 +687,7 @@ function payForm(row,d){
     else if(Math.abs(rest)<=Math.max(0.01,d.amt*0.005)) left.textContent=TX("סוגר את כל החוב 🎉");
     else if(rest>0) left.textContent=TX("נשאר לסגור אחרי זה: ")+fmt(rest,showCur);
     else left.textContent=TX("יותר מהחוב ב-")+fmt(-rest,showCur)+TX(". ההפרש יירשם כחוב לכיוון השני");
-    ok.disabled=!(a>0);
+    ok.disabled=!(a>0)||!st.pm; if(!st.pm){ ok.textContent=TX("👆 איך הועבר? מזומן, ביט או העברה"); return; }
     ok.textContent="✓ "+nm(d.from)+" "+g.transferred(d.from)+(a>0?" "+fmt(a,st.cur):"")+" "+(st.via==="bit"?TX("בביט"):st.pm==="cash"?TX("במזומן"):TX("בהעברה")); };
   const draw=()=>{
     seg(cr,curs.map(c=>[c,((CUR[c].sym||"")+" "+c).trim()]),v=>v===st.cur,v=>{ toCur(v); if(v!=="ILS"&&st.via==="bit"){ st.via=""; } draw(); });
@@ -692,7 +698,7 @@ function payForm(row,d){
   liveGroup(inp); inp.addEventListener("input",()=>{ st.typed=true; upd(); });
   all.onclick=()=>{ buzz(6); setFull(); upd(); };
   const go=a=>{ ok.disabled=true; addTransfer(d.from,d.to,a,st.pm,st.cur,st.via); };
-  ok.onclick=()=>{ const a=r2c(amt()); if(!(a>0)) return;
+  ok.onclick=()=>{ const a=r2c(amt()); if(!(a>0)||!st.pm) return;
     const want=conv(a,st.cur,"ILS"), dup=transfersOf(d.from,d.to).find(t=>t.payer===d.from&&t.to===d.to&&Date.now()-(t.createdAt||0)<15*60e3&&Math.abs(ils(t)-want)<=Math.max(1,want*0.05));
     if(!dup) return go(a);
     buzz([8,40,8]); const box=el("div","pf-dup"); box.setAttribute("role","alert");
@@ -763,15 +769,35 @@ function priceHint(k){
   if(amt>0&&amt>hi*1.3){ t+=TX(" · ⚠️ יקר מהרגיל"); el.classList.add("hi"); } else if(amt>0&&amt<lo*0.75){ t+=TX(" · 👍 זול מהרגיל"); el.classList.add("lo"); }
   el.textContent=t; el.hidden=false;
 }
+/* "several paid": an amount box per person; with two people, typing one fills the other with the rest */
+const pbNum=v=>{ const n=parseFloat(String(v==null?"":v).replace(/,/g,"")); return isNaN(n)?0:n; };
+function paidByDraw(){
+  const PB=$("fPaidBy"); if(!PB) return; const on=form.payer==="multi"; PB.hidden=!on; if(!on){ PB.innerHTML=""; PB.dataset.ids=""; return; }
+  const ids=active().map(p=>p.id); if(!form.paidBy) form.paidBy={};
+  if(PB.dataset.ids!==ids.join(",")){ PB.innerHTML=""; PB.dataset.ids=ids.join(",");
+    for(const id of ids){ const l=document.createElement("label"); l.className="pb-row"; const s=document.createElement("span"); s.textContent=nm(id)+" "+g.paid(id);
+      const i=document.createElement("input"); i.className="num"; i.inputMode="decimal"; i.id="pb-"+id; i.autocomplete="off"; i.placeholder="0"; i.setAttribute("aria-label",nm(id)+" "+g.paid(id));
+      liveGroup(i); i.addEventListener("input",()=>{ form.paidBy[id]=pbNum(i.value); form.pbLast=id; paidByRest(id); paidByNote(); });
+      l.append(s,i); PB.appendChild(l); }
+    const n=document.createElement("div"); n.className="pb-note"; n.id="fPbNote"; n.setAttribute("aria-live","polite"); PB.appendChild(n); }
+  for(const id of ids){ const i=$("pb-"+id); if(i&&document.activeElement!==i) i.value=form.paidBy[id]?group(String(form.paidBy[id])):""; }
+  paidByNote();
+}
+function paidByRest(id){ const ids=active().map(p=>p.id); if(ids.length!==2) return; const o=ids.find(x=>x!==id), tot=pbNum($("fAmt").value), v=+form.paidBy[id]||0;
+  if(!(tot>0)||v>tot) return; form.paidBy[o]=Math.round((tot-v)*100)/100; const i=$("pb-"+o); if(i) i.value=form.paidBy[o]?group(String(form.paidBy[o])):"0"; }
+function paidByNote(){ const n=$("fPbNote"); if(!n) return; const c=cur.fCur||S.localCur, tot=pbNum($("fAmt").value), sum=Object.values(form.paidBy||{}).reduce((a,v)=>a+(+v||0),0), d=Math.round((tot-sum)*100)/100;
+  n.classList.toggle("bad",!!tot&&Math.abs(d)>0.01);
+  n.textContent= !(tot>0) ? TX("קודם מקלידים את הסכום הכולל למעלה") : Math.abs(d)<=0.01 ? TX("✓ ביחד ")+fmt(tot,c)+TX(" · החלוקה ביניכם נשארת כמו שבחרתם למטה") : d>0 ? TX("חסרים ")+fmt(d,c)+TX(" כדי להגיע ל-")+fmt(tot,c) : TX("יותר מדי ב-")+fmt(-d,c); }
 function renderForm(){
   const ids=active().map(p=>p.id);
-  if(!form.payer||(form.payer!==EACH&&!person(form.payer))) form.payer=me||ids[0];
+  if(!form.payer||(form.payer!==EACH&&form.payer!=="multi"&&!person(form.payer))||(form.payer==="multi"&&ids.length<2)) form.payer=me||ids[0];
   if(!form.among) form.among=[...ids];
   form.among=form.among.filter(person);
   if(!cur.fCur) cur.fCur=S.localCur; setCurBtn("fCur",cur.fCur);
   const payers=active(); if(form.payer&&!payers.find(p=>p.id===form.payer)&&person(form.payer)) payers.push(person(form.payer));
   seg($("fPm"),[["cash",TX("💵 מזומן")],["card",TX("💳 כרטיס")]],v=>v===(form.pm||"cash"),v=>{form.pm=v;renderForm();});
-  seg($("fPayer"),[...payers.map(p=>[p.id,p.name+" "+g.paid(p.id)]),...(ids.length>1?[[EACH,TX("👫 כל אחד על עצמו")]]:[])],v=>v===form.payer,v=>{form.payer=v;renderForm(); if(v===EACH) toast(TX("👫 כל אחד שילם את החלק שלו: נספר כהוצאה משותפת, בלי חוב ביניכם"));});
+  seg($("fPayer"),[...payers.map(p=>[p.id,p.name+" "+g.paid(p.id)]),...(ids.length>1?[[EACH,TX("👫 כל אחד על עצמו")],["multi",TX("👥 כמה שילמו")]]:[])],v=>v===form.payer,v=>{ const was=form.payer; form.payer=v; if(v==="multi"&&was!=="multi") form.paidBy={}; renderForm(); if(v===EACH) toast(TX("👫 כל אחד שילם את החלק שלו: נספר כהוצאה משותפת, בלי חוב ביניכם")); if(v==="multi") setTimeout(()=>{ const i=document.querySelector("#fPaidBy input"); if(i) i.focus(); },60); });
+  paidByDraw();
   seg($("fAmong"),active().map(p=>[p.id,p.name]),v=>form.among.includes(v),v=>{ form.among=form.among.includes(v)?form.among.filter(x=>x!==v):[...form.among,v]; renderForm(); });
   seg($("fMode"),[["equal",TX("בחלקים שווים")],["pct",TX("באחוזים")]],v=>v===form.mode,v=>{form.mode=v;renderForm();});
   const Pc=$("fPcts"); Pc.hidden=form.mode!=="pct"; Pc.innerHTML="";
@@ -963,11 +989,11 @@ function renderLedger_(){
     if(skip) continue;
     if(it._vpart){ box.appendChild(partRow(it,S.items.find(x=>x.id===it._of),false)); continue; }
     const r=document.createElement("div"); r.className="row"+(it.kind==="transfer"?" transfer":"")+(FRESH.has(it.id)?" fresh":"")+(PENDING.has(it.id)?" pending":"")+(isNew(it.id)?" enter":""); r.dataset.id=it.id;
-    const dot=catTile(it, it.kind==="transfer"||it.payer===EACH?null:it.payer);
+    const dot=catTile(it, it.kind==="transfer"||it.payer===EACH||isMulti(it)?null:it.payer);
     const main=document.createElement("div"); main.className="main";
     const t=document.createElement("div"); t.className="t"; const m=document.createElement("div"); m.className="m";
     if(it.kind==="transfer"){ t.textContent="💸 "+nm(it.payer)+" "+g.transferred(it.payer)+(EN?" to ":TX(" ל"))+nm(it.to); m.textContent=withTime(it,TX("סגירת חשבון")+(it.pm==="cash"?TX(" · 💵 מזומן"):it.via==="bit"?TX(" · 📱 ביט"):it.pm==="bank"?TX(" · 🏦 העברה לחשבון"):"")); }
-    else{ t.textContent=(PENDING.has(it.id)?"⏳ ":"")+(it.desc||TX("הוצאה")); if(notesOf(it).length){ const nb=document.createElement("button"); nb.type="button"; nb.className="note-badge"+(noteUnseen(it)?" new":""); nb.textContent="💬 "+notesOf(it).length; nb.setAttribute("aria-label",notesOf(it).length+TX(" הערות")); nb.onclick=e=>{ e.stopPropagation(); showNotes(it); }; t.appendChild(nb); } m.textContent=withTime(it,spreadNote(it)+(it.payer===EACH?TX("👫 כל אחד שילם על עצמו"):nm(it.payer)+" "+g.paid(it.payer))+" · "+pmText(it)+(feeRate(it)?TX("\u00a0מתחלקת"):"")+" · "+splitText(it)+" · "+catName(catKey(it)).replace(/^\S+\s/,"")); }
+    else{ t.textContent=(PENDING.has(it.id)?"⏳ ":"")+(it.desc||TX("הוצאה")); if(notesOf(it).length){ const nb=document.createElement("button"); nb.type="button"; nb.className="note-badge"+(noteUnseen(it)?" new":""); nb.textContent="💬 "+notesOf(it).length; nb.setAttribute("aria-label",notesOf(it).length+TX(" הערות")); nb.onclick=e=>{ e.stopPropagation(); showNotes(it); }; t.appendChild(nb); } m.textContent=withTime(it,spreadNote(it)+(it.payer===EACH?TX("👫 כל אחד שילם על עצמו"):isMulti(it)?"👥 "+payName(it):nm(it.payer)+" "+g.paid(it.payer))+" · "+pmText(it)+(feeRate(it)?TX("\u00a0מתחלקת"):"")+" · "+splitText(it)+" · "+catName(catKey(it)).replace(/^\S+\s/,"")); }
     main.append(t,m);
     const right=document.createElement("div"); right.className="r";
     const b=document.createElement("b"); b.className="num"; b.textContent=fmt(+it.amount,it.cur); right.appendChild(b);
@@ -1060,6 +1086,7 @@ async function refreshPersonal(){
     if(seq!==pSeq) return;
     const mine=out.filter(x=>tripOf(x)===curTrip);
     if(c) setTimeout(()=>waterMine(c,out.filter(x=>!x.deleted)),3000);
+    tagMoveSoon();
     CASH=mine.filter(x=>x.type==="cash");
     const fees=CASH.filter(x=>(x.sub==="withdraw"||x.sub==="exchange")&&+x.fee>0).map(x=>{ const st=tripStart(), early= x.sub==="exchange"&&st&&(x.date||"")<st;   /* rate loss on money changed before the flight counts as trip spending */
       return {id:"fee-"+x.id,_wid:x.id,_fee:true,desc:x.sub==="exchange"?TX("הפרשי שער בצ׳יינג׳"):TX("עמלת משיכה"),amount:+x.fee,cur:x.feeCur||x.cur,cat:"other",catLabel:x.sub==="exchange"?"הפרשי שער":TX("עמלות משיכה"),pm:"fee",date:early?st:x.date,createdAt:x.createdAt,tz:x.tz,loc:early?(S.dest||x.loc):x.loc}; });
@@ -1351,7 +1378,7 @@ function recapData(loc,range){
   const byDay={}; for(const it of items){ (byDay[it.date]=byDay[it.date]||[]).push(it); }
   const bigDay=Object.entries(byDay).map(([d,l])=>[d,l.reduce((s,it)=>s+V(it),0),l]).sort((x,y)=>y[1]-x[1])[0];
   const bigOne=[...items].sort((x,y)=>V(y)-V(x))[0];
-  const paid={}; for(const it of items){ if(it.payer===EACH){ const sh=sharesOf(it); for(const k in sh) paid[k]=(paid[k]||0)+V(it)*sh[k]; } else paid[it.payer]=(paid[it.payer]||0)+V(it); }
+  const paid={}; for(const it of items){ const pf=payFrac(it); for(const k in pf) paid[k]=(paid[k]||0)+V(it)*pf[k]; }
   const share=me? myShareItems().filter(inLoc).reduce((s,it)=>s+spend(it,"ILS"),0) : 0;
   const alone=me&&acct&&acctFor===me ? PT().filter(inLoc).reduce((s,it)=>s+V(it),0) : null;
   const transfers=S.items.filter(it=>it.kind==="transfer"&&inLoc(it)).length;
@@ -2202,16 +2229,16 @@ $("cFrom").onclick=()=>openCurPicker(TX("יש לי…"),cur.cFrom,c=>{ cur.cFrom
 $("cTo").onclick=()=>openCurPicker(TX("מקבלים…"),cur.cTo,c=>{ cur.cTo=c; window.__cPicked=true; renderConv(); });
 function startEdit(it){
   if(!$("addSheet").hidden) closeSheet("addSheet");
-  editingId=it.id; editOrig=JSON.parse(JSON.stringify(it)); form.payer=it.payer; form.cat=it.cat||"other"; form.catSet=true; form.loc=locOf(it); form.town=it.town||null; form.spread=it.spread&&it.spread.n>1?{...it.spread}:null; form.pm=it.pm||"cash";
+  editingId=it.id; editOrig=JSON.parse(JSON.stringify(it)); form.payer=isMulti(it)?"multi":it.payer; form.paidBy=isMulti(it)?{...it.paidBy}:{}; form.cat=it.cat||"other"; form.catSet=true; form.loc=locOf(it); form.town=it.town||null; form.spread=it.spread&&it.spread.n>1?{...it.spread}:null; form.pm=it.pm||"cash";
   form.among=it.pcts?Object.keys(it.pcts):((it.among&&it.among.length)?[...it.among]:S.people.map(p=>p.id));
   form.mode=it.pcts?"pct":"equal"; form.pcts=it.pcts?{...it.pcts}:{};
   $("fDesc").value=it.desc||""; $("fCatLabel").value=it.catLabel||""; $("fAmt").value=group(String(it.amount)); $("fDate").value=it.date||todayStr(); cur.fCur=it.cur;
   renderForm();
   $("formTitle").textContent=TX("✏️ עריכת הוצאה"); $("saveBtn").textContent=TX("שמירת שינויים"); $("cancelEdit").hidden=false; saveLabel();
-  if(!$("addSlot").contains($("form"))) openAdd(); else $("form").scrollIntoView({behavior:"smooth",block:"start"});
+  if(!$("addSlot").contains($("form"))) openAdd("shared"); else $("form").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function resetForm(){ setTimeout(()=>fDateChips(),0);
-  editingId=null; form.cat=null; form.catSet=false; $("fDesc").value=""; $("fCatLabel").value=""; $("fAmt").value=""; form.mode="equal"; form.pcts={}; form.among=null; if(me) form.payer=me; cur.fCur=S.localCur; form.loc=null; form.town=null; form.spread=null;
+  editingId=null; form.cat=null; form.catSet=false; $("fDesc").value=""; $("fCatLabel").value=""; $("fAmt").value=""; form.mode="equal"; form.pcts={}; form.among=null; if(me) form.payer=me; form.paidBy={}; form.pm="cash"; cur.fCur=S.localCur; form.loc=null; form.town=null; form.spread=null;
   $("formTitle").textContent=TX("➕ הוצאה משותפת"); $("saveBtn").textContent=TX("הוספה"); $("cancelEdit").hidden=true; renderForm(); saveLabel();
 }
 async function save(){
@@ -2222,7 +2249,11 @@ async function save(){
   if(!form.among.length) return showErr("fErr",TX("צריך לבחור לפחות אדם אחד שמתחלק בהוצאה"),$("fAmong"));
   let pcts=null;
   if(form.mode==="pct"){ pcts={}; let sum=0; for(const id of form.among){ const v=+form.pcts[id]; if(!(v>=0)) return showErr("fErr",TX("אחוז לא תקין אצל ")+nm(id)); pcts[id]=v; sum+=v; } if(Math.abs(sum-100)>0.5) return showErr("fErr",TX("האחוזים צריכים להסתכם ל-100 (כרגע ")+sum+")"); }
-  const data={rIls:(editingId&&editOrig&&editOrig.cur===cur.fCur&&editOrig.rIls>0)?editOrig.rIls:rateNow(cur.fCur),kind:"expense",desc:$("fDesc").value.trim(),amount,cur:cur.fCur,payer:form.payer,among:pcts?null:[...form.among],pcts,cat:form.cat||"other",catLabel:form.cat==="other"?$("fCatLabel").value.trim():"",loc:form.loc||defLoc(),pm:form.pm||"cash",date:$("fDate").value||todayStr(),...((form.town||editingId)?{town:form.town||null}:{}),...((form.spread||editingId)?{spread:form.spread||null}:{})};
+  let payer=form.payer, paidBy=null;
+  if(payer==="multi"){ const ks=Object.keys(form.paidBy||{}).filter(k=>person(k)&&+form.paidBy[k]>0), sum=ks.reduce((a,k)=>a+(+form.paidBy[k]),0);
+    if(Math.abs(sum-amount)>0.01) return showErr("fErr",TX("מה שכל אחד שילם צריך להסתכם ל-")+fmt(amount,cur.fCur)+TX(" (כרגע ")+fmt(sum,cur.fCur)+")",$("fPaidBy"));
+    if(ks.length===1) payer=ks[0]; else { paidBy={}; for(const k of ks) paidBy[k]=Math.round(+form.paidBy[k]*100)/100; payer=[...ks].sort((a,b)=>paidBy[b]-paidBy[a])[0]; } }
+  const data={rIls:(editingId&&editOrig&&editOrig.cur===cur.fCur&&editOrig.rIls>0)?editOrig.rIls:rateNow(cur.fCur),kind:"expense",desc:$("fDesc").value.trim(),amount,cur:cur.fCur,payer,paidBy,among:pcts?null:[...form.among],pcts,cat:form.cat||"other",catLabel:form.cat==="other"?$("fCatLabel").value.trim():"",loc:form.loc||defLoc(),pm:form.pm||"cash",date:$("fDate").value||todayStr(),...((form.town||editingId)?{town:form.town||null}:{}),...((form.spread||editingId)?{spread:form.spread||null}:{})};
   const id=editingId||uid("e");
   let patch=data;
   /* an empty text and a missing one are the same: no change */
@@ -2270,10 +2301,10 @@ function pStartEdit(it){
   pEditingId=it.id; pform.cat=it.cat||"other"; pform.catSet=true; pform.loc=locOf(it); pform.town=it.town||null; pform.offTrip=!!it.offTrip; pform.recur=it.recur||null; pform.spread=it.spread&&it.spread.n>1?{...it.spread}:null; pform.pm=it.pm||"cash"; cur.pCur=it.cur;
   $("pDesc").value=it.desc||""; $("pCatLabel").value=it.catLabel||""; $("pAmt").value=group(String(it.amount)); $("pDate").value=it.date||todayStr();
   $("pFormTitle").textContent=TX("✏️ עריכת הוצאה אישית"); $("pSave").textContent=TX("שמירת שינויים"); $("pCancel").hidden=false; saveLabel(); renderPersonal();
-  if(!$("addSlot").contains($("pForm"))) openAdd(); else $("pForm").scrollIntoView({behavior:"smooth",block:"start"});
+  if(!$("addSlot").contains($("pForm"))) openAdd("me"); else $("pForm").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function pReset(){
-  pEditingId=null; pform.cat=null; pform.catSet=false; $("pDesc").value=""; $("pCatLabel").value=""; $("pAmt").value=""; cur.pCur=S.localCur; pform.loc=null; pform.town=null; pform.offTrip=false; pform.recur=null; pform.spread=null;
+  pEditingId=null; pform.cat=null; pform.catSet=false; pform.pm="cash"; $("pDesc").value=""; $("pCatLabel").value=""; $("pAmt").value=""; cur.pCur=S.localCur; pform.loc=null; pform.town=null; pform.offTrip=false; pform.recur=null; pform.spread=null;
   $("pFormTitle").textContent=TX("➕ הוצאה אישית"); $("pSave").textContent=TX("הוספה"); $("pCancel").hidden=true; renderPersonal(); saveLabel();
 }
 async function pSave(){
@@ -2430,7 +2461,26 @@ async function recordTown(t,fix){
       if(L2&&!L2.e) L2.e=today;   /* the last place was left today */
       T.stops=[...cur,{n:t.name,lat:t.lat,lng:t.lng,d:today,e:null,at:Date.now(),by:me||null,...(fix?{h:1}:{})}]; added=true; });
     if(!added) return;
-    toast(TX("📍 יעד חדש במסע: ")+t.name); renderJourneys(); }catch(e){} finally{ stopBusy=false; }
+    toast(TX("📍 יעד חדש במסע: ")+t.name); renderJourneys(); setTimeout(tagMoveDays,600); }catch(e){} finally{ stopBusy=false; }
+}
+/* moving town in the middle of a day (picked by hand or noticed by the phone): what was spent that day before the move stays in the town you left.
+   Those expenses get that town written on them, on both phones (shared ones once, personal ones by their owner). */
+const MOVE_AT=1796453306000;
+let moveBusy=false, moveTimer=null;
+function tagMoveSoon(){ clearTimeout(moveTimer); moveTimer=setTimeout(tagMoveDays,2500); }
+async function tagMoveDays(){
+  if(moveBusy||!canWrite||!loaded||navigator.onLine===false) return;
+  const T=tripById(curTrip), st=((T&&T.stops)||[]).map(x=>({...x})).sort((a,b)=>a.d.localeCompare(b.d)||(a.at||0)-(b.at||0));
+  const jobs=[];
+  for(let i=1;i<st.length;i++){ const s=st[i], p=st[i-1]; if(!(s.at>=MOVE_AT)||p.e!==s.d||p.n===s.n) continue;
+    const before=x=>!x.deleted&&!x._fee&&!x._of&&!x.type&&!x.town&&x.kind!=="transfer"&&x.date===s.d&&(x.createdAt||0)<s.at;
+    for(const it of S.items) if(it.kind==="expense"&&before(it)) jobs.push([false,it,p.n]);
+    if(acct&&acctFor===me) for(const it of P) if(before(it)) jobs.push([true,it,p.n]); }
+  if(!jobs.length) return; moveBusy=true;
+  try{ const sh=jobs.filter(j=>!j[0]); if(sh.length){ const b=db.batch(); for(const [,it,t] of sh) b.update(EXP().doc(it.id),{town:t}); await b.commit(); }
+    const c=jobs.some(j=>j[0])?await loadAcct():null;
+    if(c) for(const [,it,t] of jobs.filter(j=>j[0])){ const {id,...rest}=it; await EXP().doc(id).set(await encFor(c,{...rest,town:t})); } }
+  catch(e){ console.error(e); } finally{ moveBusy=false; }
 }
 function moveOldStops(){ if(!STOPS.length||!canWrite) return; const T=tripById(curTrip)||{}; const have=T.stops||[];
   const add=STOPS.filter(x=>!have.some(y=>y.n===x.name&&y.d===x.date)); if(!add.length) return;
@@ -2984,7 +3034,7 @@ function renderStats(){
   /* who paid (whole trip only) */
   $("stPayersCard").hidden= stScope!=="trip";
   if(stScope==="trip"){
-    const pay={}; for(const it of inM){ if(it.payer===EACH){ const sh=sharesOf(it); for(const k in sh) pay[k]=(pay[k]||0)+spend(it)*sh[k]; } else pay[it.payer]=(pay[it.payer]||0)+spend(it); }
+    const pay={}; for(const it of inM){ const pf=payFrac(it); for(const k in pf) pay[k]=(pay[k]||0)+spend(it)*pf[k]; }
     const Pp=$("stPayers"); Pp.innerHTML=""; const pe=Object.entries(pay).sort((x,y)=>y[1]-x[1]); const pmax=pe[0]?.[1]||1;
     if(!pe.length) Pp.innerHTML=TX('<div class="hint">אין הוצאות בחודש הזה.</div>');
     for(const [id,v] of pe){
@@ -3018,6 +3068,7 @@ function liveGroup(el){
   });
 }
 for(const id of ["fAmt","pAmt","cA","cB","cwAmt","cwFee","caAmt","cxAmt","cxGot","budAmt","budSAmt"]) liveGroup($(id));
+$("fAmt").addEventListener("input",()=>{ if(form.payer==="multi"){ if(form.pbLast) paidByRest(form.pbLast); paidByNote(); } });
 /* ================= sound: tiny sounds made on the fly (no files), with a switch in settings =================
    On iPhone the "ambient" audio session means the silent switch also silences these. */
 const SND={ctx:null,on:()=>load("trip-sound")!=="off"};
@@ -3099,8 +3150,8 @@ keypad("pAmt",()=>cur.pCur||S.localCur,"pDesc");
    so a restore can be undone too. */
 const HIST_KEEP=10;
 function histPush(h,old){ return [...(Array.isArray(h)?h:[]),{at:Date.now(),by:me||null,old}].slice(-HIST_KEEP); }
-const HIST_LBL={desc:TX("שם"),amount:TX("סכום"),cur:TX("מטבע"),payer:TX("מי שילם"),among:TX("מי מתחלק"),pcts:TX("אחוזים"),cat:TX("קטגוריה"),catLabel:TX("תיאור"),date:TX("תאריך"),loc:TX("מדינה"),town:TX("עיר"),pm:TX("תשלום"),spread:TX("פריסה"),offTrip:TX("של הטיול"),recur:TX("חוזר")};
-function histVal(k,v,it){ if(v==null||v==="") return "—"; if(k==="amount") return fmt(+v,(it&&it.cur)||"ILS"); if(k==="payer") return v===EACH?TX("כל אחד על עצמו"):nm(v); if(k==="among") return (v||[]).map(nm).join(", ");
+const HIST_LBL={desc:TX("שם"),amount:TX("סכום"),cur:TX("מטבע"),payer:TX("מי שילם"),paidBy:TX("מי שילם כמה"),among:TX("מי מתחלק"),pcts:TX("אחוזים"),cat:TX("קטגוריה"),catLabel:TX("תיאור"),date:TX("תאריך"),loc:TX("מדינה"),town:TX("עיר"),pm:TX("תשלום"),spread:TX("פריסה"),offTrip:TX("של הטיול"),recur:TX("חוזר")};
+function histVal(k,v,it){ if(v==null||v==="") return "—"; if(k==="amount") return fmt(+v,(it&&it.cur)||"ILS"); if(k==="payer") return v===EACH?TX("כל אחד על עצמו"):nm(v); if(k==="paidBy") return v&&typeof v==="object"?Object.entries(v).map(([a,b])=>nm(a)+" "+fmt(+b,(it&&it.cur)||"ILS")).join(" + "):TX("אחד שילם"); if(k==="among") return (v||[]).map(nm).join(", ");
   if(k==="pcts") return Object.entries(v||{}).map(([a,b])=>nm(a)+" "+b+"%").join(", "); if(k==="cat") return catName(v); if(k==="date"){ const [y,m,d]=String(v).split("-"); return +d+"."+(+m); } if(k==="loc") return locName(v); if(k==="pm") return v==="card"?TX("כרטיס"):TX("מזומן"); if(k==="spread") return v&&v.n>1?v.n+TX(" ימים"):TX("בלי"); if(k==="offTrip") return v?TX("לא קשור לטיול"):TX("של הטיול"); if(k==="recur") return v==="month"?TX("כל חודש"):TX("פעם אחת"); return String(v); }
 async function restoreVersion(id,personal,old){
   const it=(personal?P:S.items).find(x=>x.id===id); if(!it){ toast(TX("ההוצאה לא נמצאה")); return; }
@@ -3711,11 +3762,40 @@ function renderCash_(){
   setCurBtn("cxFrom",cur.cxF||S.localCur); setCurBtn("cxTo",cur.cxT||(S.localCur==="USD"?"ILS":"USD"));
   seg($("caMode"),[["count",TX("🔢 יש לי בארנק")],["minus",TX("➖ הורדה")],["plus",TX("➕ הוספה")]],v=>v===caMode,v=>{ caMode=v; renderCash(); });
   const c=cur.ca||S.localCur;
-  $("caNow").textContent=TX("לפי האפליקציה: ")+fmt(bal[c]||0,c);
+  $("caNow").textContent=TX("לפי האפליקציה: ")+fmt(bal[c]||0,c); caSuspects();
   $("caAmt").placeholder= caMode==="count" ? TX("כמה יש בארנק עכשיו") : caMode==="minus" ? TX("כמה להוריד (הוצאה שלא נרשמה)") : TX("כמה להוסיף"); requestAnimationFrame(()=>fitPh($("caAmt")));
   $("cashRText").textContent= curs.length ? TX("האיפוס מאפס את היתרה ל-0 (")+curs.map(k=>fmt(bal[k],k)).join(", ")+TX("). זה נרשם בהיסטוריה, ואפשר לבטל דרך המחיקה.") : TX("הארנק כבר על 0.");
 }
 let CASHBAL={}, caMode="count";
+/* the wallet was counted and it does not match: the entries that most often explain it, since the last count */
+function caSuspects(){
+  const box=$("caSus"); if(!box) return; box.innerHTML=""; box.hidden=true; if(caMode!=="count") return;
+  const raw=String($("caAmt").value||"").trim(); if(!raw) return;
+  const c=cur.ca||S.localCur, v=pbNum(raw), diff=Math.round((v-(CASHBAL[c]||0))*100)/100; if(Math.abs(diff)<0.5) { box.hidden=false; box.textContent=TX("✓ תואם לאפליקציה"); return; }
+  const last=Math.max(0,...CASH.filter(x=>(x.sub==="adjust"||x.sub==="reset")&&x.cur===c).map(x=>x.createdAt||0)), from=Math.max(last,Date.now()-4*864e5);
+  const low=diff<0;   /* less in the wallet than the app thinks: cash went out without being counted */
+  const out=[];
+  const push=(it,why,kind,val)=>out.push({it,why,kind,val,exact:Math.abs(Math.abs(val)-Math.abs(diff))<0.5});
+  for(const it of S.items){ if((it.createdAt||0)<from||(it.cur||"")!==c) continue;
+    if(it.kind==="transfer"){ if(it.payer!==me&&it.to!==me) continue; const toMe=it.to===me, cash=it.pm==="cash";
+      if(low&&((toMe&&cash)||(!toMe&&!cash))) push(it,toMe?TX("נרשם שקיבלת במזומן. אולי זה היה בביט או בהעברה?"):TX("נרשם בביט/העברה. אולי נתת במזומן?"),"t",+it.amount);
+      if(!low&&((toMe&&!cash)||(!toMe&&cash))) push(it,toMe?TX("נרשם בביט/העברה. אולי קיבלת במזומן?"):TX("נרשם שנתת במזומן. אולי זה היה בביט או בהעברה?"),"t",+it.amount);
+      continue; }
+    const mine=paidShare(it,me);
+    if(low&&mine>0&&it.pm!=="cash") push(it,TX("נרשם ב")+(it.pm==="card"?TX("כרטיס"):TX("בנק"))+TX(". אולי שולם במזומן?"),"s",(+it.amount)*mine);
+    if(low&&!mine&&it.pm==="cash") push(it,TX("רשום ש")+payName(it)+" "+(fem(it.payer)?TX("שילמה"):TX("שילם"))+TX(". אולי ")+(fem(me)?TX("את"):TX("אתה"))+TX(" שילמת?"),"s",+it.amount);
+    if(!low&&mine>0&&it.pm==="cash") push(it,TX("נרשם במזומן. אולי שולם בכרטיס, או ששילם מישהו אחר?"),"s",(+it.amount)*mine); }
+  if(acct&&acctFor===me) for(const it of P){ if(it._fee||it._of||(it.createdAt||0)<from||(it.cur||"")!==c) continue;
+    if(low&&it.pm!=="cash") push(it,TX("אישית, נרשמה ב")+(it.pm==="card"?TX("כרטיס"):TX("בנק"))+TX(". אולי במזומן?"),"p",+it.amount);
+    if(!low&&it.pm==="cash") push(it,TX("אישית, נרשמה במזומן. אולי בכרטיס?"),"p",+it.amount); }
+  out.sort((a,b)=>(b.exact-a.exact)||((b.it.createdAt||0)-(a.it.createdAt||0)));
+  box.hidden=false;
+  const h=document.createElement("div"); h.className="ca-gap"; h.textContent=(low?TX("בארנק יש ")+fmt(-diff,c)+TX(" פחות ממה שהאפליקציה חושבת."):TX("בארנק יש ")+fmt(diff,c)+TX(" יותר ממה שהאפליקציה חושבת."))+(out.length?TX(" אולי אחד מאלה:"):""); box.appendChild(h);
+  for(const o of out.slice(0,6)){ const b=document.createElement(o.kind==="t"?"div":"button"); if(o.kind!=="t"){ b.type="button"; b.onclick=()=>{ buzz(6); if(o.kind==="p") pStartEdit(o.it); else startEdit(o.it); }; }
+    b.className="ca-s"+(o.exact?" exact":""); const t=document.createElement("b"); t.textContent=(o.exact?"⭐ ":"")+(o.it.kind==="transfer"?"💸 "+nm(o.it.payer)+" ← "+nm(o.it.to):(o.it.desc||TX("הוצאה")))+" · "+fmt(Math.abs(o.val),c);
+    const s=document.createElement("small"); s.textContent=dayLabel(o.it.date)+" · "+o.why; b.append(t,s); box.appendChild(b); }
+  const tip=document.createElement("small"); tip.className="ca-tip"; tip.textContent=low?TX("ואם זה לא אחד מאלה: כנראה משהו קטן שלא נרשם (שירותים, טיפ, מים). \"עדכון\" ירשום את הפער."):TX("\"עדכון\" ירשום את הפער."); box.appendChild(tip);
+}
 /* repeat a wallet entry for today (another withdrawal of the same amount, the same exchange…) */
 async function againCash(x){
   const keep=["sub","amount","cur","fee","feeCur","toAmount","toCur","note","mode"]; const e={};
@@ -3819,6 +3899,7 @@ $("cwSave").onclick=async()=>{
   const ok=await cashSave({sub:"withdraw",amount:amt,cur:cur.cw||S.localCur,fee,feeCur:cur.cwFee||S.localCur,desc:TX("משיכה מכספומט")});
   if(ok){ $("cwAmt").value=""; $("cwFee").value=""; cashForm=null; toast(TX("🏧 נרשמה משיכה של ")+fmt(amt,cur.cw||S.localCur)+TX(" · עמלות ")+(fee>0?fmt(fee,cur.cwFee||S.localCur)+" + ":"")+fmt(cardFee({sub:"withdraw",amount:amt,cur:cur.cw||S.localCur,fee,feeCur:cur.cwFee||S.localCur}),cur.cw||S.localCur)+TX(" (1% כרטיס) נרשמו כהוצאה")); }
 };
+$("caAmt").addEventListener("input",()=>caSuspects());
 $("caSave").onclick=async()=>{
   showErr("caErr"); const v=num("caAmt"); const c=cur.ca||S.localCur;
   if(!(v>=0)) return showErr("caErr",TX("צריך להזין סכום"));
@@ -3979,7 +4060,7 @@ $("exportBtn").onclick=async()=>{
 
 /* ---- settings sheet ---- */
 let delAsk=null;
-function usesPerson(id){ return S.items.some(it=>it.payer===id||it.to===id||(it.among||[]).includes(id)||(it.pcts&&id in it.pcts)); }
+function usesPerson(id){ return S.items.some(it=>it.payer===id||(it.paidBy&&id in it.paidBy)||it.to===id||(it.among||[]).includes(id)||(it.pcts&&id in it.pcts)); }
 function renderTrips(){
   const L=$("tripList"); L.innerHTML=""; const act=activeTrip();
   for(const t of [...tripsList()].reverse()){
