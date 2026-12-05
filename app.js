@@ -269,7 +269,8 @@ function compute(){
   /* net: what each person paid minus their share, per original currency (for the per-currency breakdown);
      base: the same in shekels at each expense's own rate (for the balance itself) */
   const net={}, base={}; let total=0; const paid={}, share={}, cats={};
-  const add=(id,c,v,b)=>{ if(!net[id]) net[id]={}; net[id][c]=(net[id][c]||0)+v; base[id]=(base[id]||0)+b; };
+  const netB={};
+  const add=(id,c,v,b)=>{ if(!net[id]) net[id]={}; net[id][c]=(net[id][c]||0)+v; base[id]=(base[id]||0)+b; if(!netB[id]) netB[id]={}; netB[id][c]=(netB[id][c]||0)+b; };
   for(const p of S.people){ net[p.id]={}; base[p.id]=0; paid[p.id]=0; share[p.id]=0; }
   for(const it of S.items){
     /* older settle-ups (before rates were frozen) recorded what they closed per currency */
@@ -289,7 +290,7 @@ function compute(){
   const dr=Object.entries(bal).filter(([,b])=>b<-eps).map(([id,b])=>({id,b:-b})).sort((x,y)=>y.b-x.b);
   const debts=[]; let i=0,j=0;
   while(i<dr.length&&j<cr.length){ const x=Math.min(dr[i].b,cr[j].b); if(x>eps) debts.push({from:dr[i].id,to:cr[j].id,amt:x}); dr[i].b-=x; cr[j].b-=x; if(dr[i].b<=eps) i++; if(cr[j].b<=eps) j++; }
-  return {net,base,bal,total,paid,share,cats,debts};
+  return {net,netB,base,bal,total,paid,share,cats,debts};
 }
 
 /* ---- extra state ---- */
@@ -628,10 +629,24 @@ function renderTicket(){
     if(parts.length>1||(parts.length===1&&parts[0][0]!==showCur)){
       const lead=document.createElement("button"); lead.type="button"; lead.className="bd-toggle"; lead.setAttribute("aria-expanded",String(!!window.__bdOpen)); lead.textContent=(window.__bdOpen?"▴ ":"▾ ")+TX("פירוט לפי מטבע");
       lead.onclick=()=>{ window.__bdOpen=!window.__bdOpen; renderAll(); }; B.appendChild(lead); B.classList.toggle("open",!!window.__bdOpen);
-      for(const [k,x] of parts){ const s=document.createElement("span"); s.className="num"; s.textContent=(x>0?"+":"")+fmt(x,k)+(k!==showCur?" ≈ "+fmt(conv(x,k,showCur),showCur):""); B.appendChild(s); }
+      /* each currency: in whose favour, in its own money; and what that is worth at the rates of the days it was spent.
+         Those last amounts add up exactly to the balance above. */
+      if(window.__bdOpen){
+        const other=active().filter(p=>p.id!==me), them=other.length===1?nm(other[0].id):"";
+        const ul=document.createElement("ul"); ul.className="bd-list";
+        const hint=document.createElement("li"); hint.className="bd-hint"; hint.textContent=TX("מאיפה המאזן מגיע, לפי המטבע ששולם בו:"); ul.appendChild(hint);
+        let sum=0;
+        for(const [k,x] of parts){ const v=conv((c.netB[me]||{})[k]||0,"ILS",showCur); sum+=v;
+          const li=document.createElement("li"); li.className="num";
+          const a=document.createElement("span"); a.textContent=((CUR[k]&&CUR[k].name)||k)+": ";
+          const b=document.createElement("b"); b.textContent=fmt(Math.abs(x),k)+" "+(x>0?TX("לטובתך"):them?TX("לטובת ")+them:TX("לחובתך"));
+          li.append(a,b); if(k!==showCur){ const s=document.createElement("small"); s.textContent=" ≈ "+fmt(Math.abs(v),showCur); li.appendChild(s); } ul.appendChild(li); }
+        const tot=document.createElement("li"); tot.className="bd-tot num"; tot.textContent=TX("ביחד: ")+(Math.abs(sum)<0.5?TX("מאוזנים"):fmt(Math.abs(sum),showCur)+" "+(sum>0?TX("לטובתך"):them?TX("לטובת ")+them:TX("לחובתך")));
+        ul.appendChild(tot); B.appendChild(ul);
+      }
     }
   }
-  if(D.children.length&&me){ const sh=document.createElement("button"); sh.type="button"; sh.className="btn small ghost share-bal"; sh.textContent=TX("📤 לשלוח את המאזן");
+  if(D.children.length&&me&&!D.querySelector(".ask-pay")){ const sh=document.createElement("button"); sh.type="button"; sh.className="btn small ghost share-bal"; sh.textContent=TX("📤 לשלוח את המאזן");
     sh.onclick=()=>{ const lines=[...D.querySelectorAll(".debt .btn.settle")].map(x=>x.dataset.share||""); const txt=(S.trip||TX("הטיול"))+" 💸\n"+V.textContent.trim()+"\n"+lines.join("\n");
       if(navigator.share) navigator.share({text:txt}).catch(()=>{}); else location.href="https://wa.me/?text="+encodeURIComponent(txt); };
     D.appendChild(sh); }
@@ -657,10 +672,10 @@ function payForm(row,d){
   const ok=el("button","btn pf-ok"); ok.type="button"; ok.id="pfOk";
   const no=el("button","link",TX("ביטול")); no.type="button"; no.onclick=()=>renderAll();
   const amt=()=>parseFloat(String(inp.value).replace(/,/g,""))||0;
-  const setFull=()=>{ inp.value=String(r2c(conv(d.amt,showCur,st.cur))); st.typed=false; };
+  const setFull=()=>{ inp.value=group(String(r2c(conv(d.amt,showCur,st.cur)))); st.typed=false; };
   /* a different currency: a typed amount is converted at today's rate, an untouched one becomes the full debt */
-  const toCur=c=>{ const was=st.cur; st.cur=c; if(st.typed) inp.value=String(r2c(conv(amt(),was,c))); else setFull(); };
-  const upd=()=>{ const a=amt(), rest=r2c(d.amt-conv(a,st.cur,showCur));
+  const toCur=c=>{ const was=st.cur; st.cur=c; if(st.typed) inp.value=group(String(r2c(conv(amt(),was,c)))); else setFull(); };
+  const upd=()=>{ const a=r2c(amt()), rest=r2c(d.amt-conv(a,st.cur,showCur));
     left.classList.toggle("over",a>0&&rest<-Math.max(0.01,d.amt*0.005));
     if(!(a>0)) left.textContent=TX("כמה הועבר?");
     else if(Math.abs(rest)<=Math.max(0.01,d.amt*0.005)) left.textContent=TX("סוגר את כל החוב 🎉");
@@ -674,9 +689,18 @@ function payForm(row,d){
     seg(pr,[["cash",TX("💵 מזומן")],["bit",TX("📱 ביט")],["bank",TX("🏦 העברה לחשבון")]],v=>v===(st.via||st.pm),v=>{
       if(v==="bit"){ st.pm="bank"; st.via="bit"; if(st.cur!=="ILS") toCur("ILS"); } else { st.pm=v; st.via=""; } draw(); });
     upd(); };
-  inp.oninput=()=>{ st.typed=true; upd(); };
+  liveGroup(inp); inp.addEventListener("input",()=>{ st.typed=true; upd(); });
   all.onclick=()=>{ buzz(6); setFull(); upd(); };
-  ok.onclick=()=>{ const a=r2c(amt()); if(!(a>0)) return; ok.disabled=true; addTransfer(d.from,d.to,a,st.pm,st.cur,st.via); };
+  const go=a=>{ ok.disabled=true; addTransfer(d.from,d.to,a,st.pm,st.cur,st.via); };
+  ok.onclick=()=>{ const a=r2c(amt()); if(!(a>0)) return;
+    const want=conv(a,st.cur,"ILS"), dup=transfersOf(d.from,d.to).find(t=>t.payer===d.from&&t.to===d.to&&Date.now()-(t.createdAt||0)<15*60e3&&Math.abs(ils(t)-want)<=Math.max(1,want*0.05));
+    if(!dup) return go(a);
+    buzz([8,40,8]); const box=el("div","pf-dup"); box.setAttribute("role","alert");
+    const mins=Math.max(1,Math.round((Date.now()-(dup.createdAt||0))/60e3));
+    box.append(el("span","",TX("⚠️ כבר נרשמה העברה של ")+fmt(+dup.amount,dup.cur)+TX(" לפני ")+(mins===1?TX("דקה"):mins+TX(" דקות"))+(dup.by&&dup.by!==me?" ("+nm(dup.by)+")":"")+TX(". זו אותה העברה?")));
+    const same=el("button","btn small",TX("כן, לא לרשום שוב")); same.type="button"; same.onclick=()=>{ buzz(6); renderAll(); toast(TX("👍 לא נרשם פעמיים")); };
+    const more=el("button","btn small ghost",TX("לא, זו העברה נוספת")); more.type="button"; more.onclick=()=>{ box.remove(); go(a); };
+    box.append(same,more); ok.replaceWith(box); };
   row.append(q,line,cr,pr,left,ok,no);
   setFull(); draw();
   setTimeout(()=>{ try{ inp.focus({preventScroll:true}); inp.select(); }catch(e){} },60);
@@ -3334,8 +3358,27 @@ $("sfBud").onclick=()=>{ buzz(6); fillAcct(); openSheet("acctSheet"); setTimeout
 function recentOf(list){ const seen=new Set(), out=[];
   for(const it of [...list].sort((x,y)=>(y.createdAt||0)-(x.createdAt||0))){ if(it.kind==="transfer"||it._fee||it.type==="cash") continue; const k=norm(it.desc||""); if(!k||seen.has(k)) continue; seen.add(k); out.push(it); if(out.length>=4) break; }
   return out; }
-function chipsFor(box,list,pick){
-  box.innerHTML=""; const its=recentOf(list); box.hidden=!its.length||!canWrite; if(box.hidden) return;
+function frequentOf(list){
+  const from=(()=>{ const d=new Date(Date.now()-30*864e5); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); })();
+  const g=new Map();
+  for(const it of list){ if(it.kind==="transfer"||it._fee||it._recur||it.type||it.offTrip||it.recur||it.spread||(it.date||"")<from||!(+it.amount>0)) continue;
+    const k=norm(it.desc||"")+"|"+(+it.amount)+"|"+(it.cur||""); if(!norm(it.desc||"")) continue;
+    const o=g.get(k)||{n:0,it:null,cats:{}}; o.n++; const ck=catKey(it); o.cats[ck]=(o.cats[ck]||0)+1; if(!o.it||(it.createdAt||0)>(o.it.createdAt||0)) o.it=it; g.set(k,o); }
+  /* the latest one, under the category it usually has */
+  return [...g.values()].filter(o=>o.n>=3).sort((a,b)=>b.n-a.n||(b.it.createdAt||0)-(a.it.createdAt||0)).slice(0,3).map(o=>{ const ck=Object.entries(o.cats).sort((x,y)=>y[1]-x[1])[0][0];
+    return ck===catKey(o.it)?o.it:{...o.it,cat:ck.startsWith("other:")?"other":ck,catLabel:ck.startsWith("other:")?ck.slice(6):""}; });
+}
+function chipsFor(box,list,pick,quick){
+  box.innerHTML=""; const fq=quick?frequentOf(list):[], fk=new Set(fq.map(x=>norm(x.desc||"")));
+  const its=recentOf(list).filter(x=>!fk.has(norm(x.desc||""))).slice(0,Math.max(0,4-fq.length));
+  box.hidden=!(fq.length+its.length)||!canWrite; if(box.hidden) return;
+  /* ⚡ one tap adds it now, as last time (amount, split, category), paid by you, today */
+  for(const it of fq){ const b=document.createElement("button"); b.type="button"; b.className="fast"; b.setAttribute("aria-label",TX("להוסיף עכשיו: ")+it.desc+" "+fmt(+it.amount,it.cur));
+    const ic=document.createElement("span"); ic.textContent="⚡"+((catName(catKey(it)).match(/^\S+/)||[""])[0]);
+    const t=document.createElement("span"); t.textContent=it.desc;
+    const a=document.createElement("span"); a.className="amt num"; a.textContent=fmt(+it.amount,it.cur);
+    b.append(ic,t,a); b.onclick=()=>{ if(b.disabled) return; b.disabled=true; setTimeout(()=>b.disabled=false,1500); buzz(8); quick(it); }; box.appendChild(b); }
+  if(!its.length) return;
   const l=document.createElement("span"); l.className="lab"; l.textContent=TX("שוב:"); box.appendChild(l);
   for(const it of its){ const b=document.createElement("button"); b.type="button";
     const ic=document.createElement("span"); ic.textContent=(catName(catKey(it)).match(/^\S+/)||[""])[0];
@@ -3343,14 +3386,30 @@ function chipsFor(box,list,pick){
     const a=document.createElement("span"); a.className="amt num"; a.textContent=fmt(+it.amount,it.cur);
     b.append(ic,t,a); b.onclick=()=>{ buzz(6); pick(it); }; box.appendChild(b); }
 }
+async function quickShared(it){
+  if(!me||!canWrite) return;
+  const id=uid("e"), data={rIls:rateNow(it.cur),kind:"expense",desc:it.desc,amount:+it.amount,cur:it.cur,payer:it.payer===EACH?EACH:me,among:it.pcts?null:[...(it.among||active().map(p=>p.id))],pcts:it.pcts||null,
+    cat:it.cat||"other",catLabel:it.catLabel||"",loc:defLoc(),pm:it.pm||"cash",date:todayStr(),createdAt:Date.now(),tz:hereTz(),by:me,trip:curTrip};
+  const ok=await run(()=>EXP().doc(id).set(data)); if(!ok) return;
+  flash($("recentChips"),"glow",600);
+  notifyOthers("🧾 "+nm(me)+" "+(fem(me)?TX("הוסיפה"):TX("הוסיף"))+": "+data.desc+" "+fmt(data.amount,data.cur));
+  toast((/^⏳/.test($("status").textContent)?TX("⏳ נשמר בטלפון · "):TX("⚡ נוסף: "))+catEmoji(data)+" "+data.desc+" "+fmt(data.amount,data.cur)+(data.payer===me?TX(" · שילמת"):""),"ביטול",()=>run(()=>EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null})),6000);
+  setTimeout(checkStreak,400);
+}
+async function quickMine(it){
+  const c=await loadAcct(); if(!c||!canWrite) return;
+  const id=uid("m"), data={desc:it.desc,amount:+it.amount,cur:it.cur,cat:it.cat||"other",catLabel:it.catLabel||"",loc:defLoc(),pm:it.pm||"cash",date:todayStr(),trip:curTrip,rIls:rateNow(it.cur),createdAt:Date.now(),tz:hereTz()};
+  const ok=await run(async()=>EXP().doc(id).set(await encFor(c,data))); if(!ok) return;
+  toast(TX("⚡ נוסף: ")+catEmoji(data)+" "+data.desc+" "+fmt(data.amount,data.cur),"ביטול",()=>run(()=>EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null})),6000);
+}
 function renderRecent(){
   if(view!=="personal") chipsFor($("recentChips"),S.items,it=>{
     if(editingId) resetForm();
     $("fDesc").value=it.desc||""; $("fAmt").value=group(String(it.amount)); cur.fCur=it.cur||cur.fCur; form.cat=it.cat||"other"; form.catSet=true; $("fCatLabel").value=it.catLabel||""; form.pm=it.pm||form.pm;
-    $("fDate").value=todayStr(); renderForm(); openAdd(); setTimeout(()=>{ try{ $("fAmt").select(); }catch(e){} },120); });
+    $("fDate").value=todayStr(); renderForm(); openAdd(); setTimeout(()=>{ try{ $("fAmt").select(); }catch(e){} },120); },quickShared);
   if(view==="personal"&&acct&&acctFor===me) chipsFor($("pRecentChips"),P,it=>{
     $("pDesc").value=it.desc||""; $("pAmt").value=group(String(it.amount)); cur.pCur=it.cur||cur.pCur; pform.cat=it.cat||"other"; pform.catSet=true; $("pCatLabel").value=it.catLabel||""; pform.pm=it.pm||pform.pm;
-    $("pDate").value=todayStr(); renderPersonal(); openAdd(); setTimeout(()=>{ try{ $("pAmt").select(); }catch(e){} },120); });
+    $("pDate").value=todayStr(); renderPersonal(); openAdd(); setTimeout(()=>{ try{ $("pAmt").select(); }catch(e){} },120); },quickMine);
   else $("pRecentChips").hidden=true;
 }
 /* quick date chips in the form */
