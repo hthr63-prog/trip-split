@@ -82,7 +82,7 @@ const ASIA=[["THB",TX("באט תאילנדי"),"฿"],["VND",TX("דונג ויי
 const MAIN=[["ILS",TX("שקל"),"₪"],["USD",TX("דולר אמריקאי"),"$"],["EUR",TX("אירו"),"€"]];
 const OTHER=[["GBP",TX("לירה שטרלינג"),"£"],["CHF",TX("פרנק שווייצרי")],["AUD",TX("דולר אוסטרלי"),"A$"],["NZD",TX("דולר ניו זילנדי"),"NZ$"],["CAD",TX("דולר קנדי"),"C$"],["TRY",TX("לירה טורקית"),"₺"],["GEL",TX("לארי גאורגי")],["AMD",TX("דראם ארמני")],["AZN",TX("מנאט אזרבייג׳ני")],["JOD",TX("דינר ירדני")],["EGP",TX("לירה מצרית")],["QAR",TX("ריאל קטארי")],["OMR",TX("ריאל עומאני")],["MAD",TX("דירהם מרוקאי")],["ZAR",TX("ראנד דרום אפריקאי")],["KES",TX("שילינג קנייתי")],["TZS",TX("שילינג טנזני")],["FJD",TX("דולר פיג׳י")],["MXN",TX("פסו מקסיקני")],["BRL",TX("ריאל ברזילאי")],["ARS",TX("פסו ארגנטינאי")],["CLP",TX("פסו צ׳יליאני")],["PEN",TX("סול פרואני")],["COP",TX("פסו קולומביאני")],["CZK",TX("קורונה צ׳כית")],["HUF",TX("פורינט הונגרי")],["PLN",TX("זלוטי פולני")],["RON",TX("לאו רומני")],["BGN",TX("לב בולגרי")],["RSD",TX("דינר סרבי")],["SEK",TX("קרונה שוודית")],["NOK",TX("קרונה נורווגית")],["DKK",TX("קרונה דנית")],["ISK",TX("קרונה איסלנדית")]];
 const CUR={}; for(const [c,n,s] of [...MAIN,...ASIA,...OTHER]) CUR[c]={name:n,sym:s||""};
-const CATS=[["food",TX("🍜 אוכל")],["stay",TX("🛏️ לינה")],["transport",TX("🛺 תחבורה")],["fun",TX("🎢 אטרקציות")],["party",TX("🎉 מסיבות")],["laundry",TX("🧺 כביסה")],["shop",TX("🛍️ קניות")],["other",TX("✨ אחר")]];
+const CATS=[["food",TX("🍜 אוכל")],["water",TX("💧 מים")],["stay",TX("🛏️ לינה")],["transport",TX("🛺 תחבורה")],["fun",TX("🎢 אטרקציות")],["party",TX("🎉 מסיבות")],["laundry",TX("🧺 כביסה")],["shop",TX("🛍️ קניות")],["other",TX("✨ אחר")]];
 /* names for categories that were offered briefly, so older entries still read well */
 const OLD_CATS={scooter:TX("🛵 קטנוע ודלק"),flights:TX("✈️ טיסות"),tours:TX("🥾 טרקים וסיורים"),massage:TX("💆 עיסויים"),sim:TX("📶 סים ואינטרנט"),visa:TX("🛂 ויזה"),health:TX("💊 בריאות")};
 const CATNAME=Object.fromEntries(CATS);
@@ -90,9 +90,10 @@ const CATNAME=Object.fromEntries(CATS);
 const CAT_WORDS={
   transport:["מונית","טקסי","taxi","טוקטוק","טוק טוק","tuk","גרב","גראב","grab","bolt","בולט","אובר","uber","אוטובוס","bus","רכבת","train","סליפר","sleeper","מעבורת","ferry","סירה","לונגטייל","longtail","boat","טיסה","טיסות","flight","שדה תעופה","airport","דלק","fuel","קטנוע","אופנוע","scooter","bike","טרנספר","transfer","הסעה","ואן","מיניבוס","מיניוואן","van","סונגתאו","songthaew","bts","mrt","מטרו","metro","חניה","parking","הובלה"],
   stay:["מלון","hotel","הוסטל","hostel","לינה","צימר","באנגלו","bungalow","airbnb","איירביאנבי","אירביאנבי","גסטהאוס","guesthouse","guest house","resort","ריזורט","לילה","לילות","night","חדר","room","וילה","villa"],
-  food:["ארוחה","ארוחת","בוקר","breakfast","צהריים","lunch","ערב","dinner","אוכל","food","קפה","coffee","אספרסו","קפוצ","לאטה","תה","שייק","shake","מיץ","juice","פאד תאי","pad thai","מסעדה","restaurant","פיצה","pizza","המבורגר","burger","ברגר","גלידה","ice cream","מאפה","מאפייה","bakery","סושי","sushi","ראמן","ramen","נודלס","noodle","אורז","rice","פו","pho","סלט","salad","פירות","fruit","מנגו","mango","קוקוס","coconut","דוכן","street food","סנדוויץ","טוסט","קרואסון","שוק לילה","night market","סבן","7-11","711","seven","סופר","supermarket","מכולת","חטיף","snack","מים","water","שתייה","בננה","פנקייק","pancake","קארי","curry","ברביקיו","bbq","דים סאם"],
+  food:["ארוחה","ארוחת","בוקר","breakfast","צהריים","lunch","ערב","dinner","אוכל","food","קפה","coffee","אספרסו","קפוצ","לאטה","תה","שייק","shake","מיץ","juice","פאד תאי","pad thai","מסעדה","restaurant","פיצה","pizza","המבורגר","burger","ברגר","גלידה","ice cream","מאפה","מאפייה","bakery","סושי","sushi","ראמן","ramen","נודלס","noodle","אורז","rice","פו","pho","סלט","salad","פירות","fruit","מנגו","mango","קוקוס","coconut","דוכן","street food","סנדוויץ","טוסט","קרואסון","שוק לילה","night market","סבן","7-11","711","seven","סופר","supermarket","מכולת","חטיף","snack","שתייה","בננה","פנקייק","pancake","קארי","curry","ברביקיו","bbq","דים סאם"],
   party:["בירה","beer","קוקטייל","cocktail","משקה","drink","בר","bar","פאב","pub","מועדון","club","מסיבה","party","פול מון","full moon","וודקה","וויסקי","יין","wine","שוט","shot","באקט","bucket"],
   fun:["כניסה","entrance","ticket","כרטיס כניסה","מקדש","temple","פארק","park","טרק","trek","סיור","tour","שנורקל","snorkel","צלילה","dive","diving","קורס","course","שיעור","class","עיסוי","מסאז","massage","ספא","spa","מוזיאון","museum","אטרקציה","קייאק","kayak","רפטינג","rafting","זיפליין","zipline","פילים","elephant","מופע","show","הופעה","מואי","muay","קולנוע","cinema","איים","island","שייט","cruise","מפל","waterfall"],
+  water:["מים","מי שתייה","בקבוק מים","בקבוקי מים","מים מינרלים","water","drinking water","น้ำเปล่า","น้ำดื่ม"],
   laundry:["כביסה","laundry","מכבסה","ייבוש","גיהוץ"],
   shop:["קניות","shopping","מזכרת","מזכרות","souvenir","מגנט","magnet","בגד","בגדים","חולצה","shirt","מכנסיים","pants","שמלה","dress","נעליים","shoes","כפכפים","גרביים","socks","תיק","bag","כובע","hat","משקפי","קרם","sunscreen","סים","sim","esim","מטען","charger","כבל","cable","קניון","mall","מתנה","gift","תכשיט","שעון","פארם","pharmacy","תרופה","תרופות"],
   other:["ויזה","visa","ביטוח","insurance","עמלה","fee","טיפ","tip","קנס","fine"]
@@ -111,6 +112,8 @@ function guessCat(desc,pool){
     if(pre.length>2||!/^[והבלמשכ]*$/.test(pre)) continue;
     if(sp<pos||(sp===pos&&k.length>len)){ best=cat; len=k.length; pos=sp; } }
   /* "food" was the old default, so an old food entry does not beat a clear word */
+  /* water has its own category now: the word beats an older food/other/shopping habit */
+  if(best==="water"&&(!hist||WATER_FROM.has(hist))) return best;
   if(hist&&!(hist==="food"&&best&&best!=="food")) return hist;
   return best;
 }
@@ -1004,6 +1007,26 @@ async function encFor(c,obj){
   const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},c.key,enc.encode(JSON.stringify(obj)));
   return {kind:"private",amount:1,tag:c.tag,iv:b64(iv),data:b64(data)};
 }
+/* water: bought so often that it gets its own category. The water entered before it existed moves into it,
+   unless someone already changed its category by hand (its history shows a category change) */
+const WATER_FROM=new Set(["food","party","shop","other"]), WATER_AT=1796446616000;   /* only what was entered before this version: later choices are the person's own */
+function waterMove(it){ if(!it||it.deleted||(+it.createdAt||0)>WATER_AT||it._fee||(it.kind&&it.kind!=="expense")||!WATER_FROM.has(it.cat||"other")) return false;
+  if((it.cat||"other")==="other"&&(it.catLabel||"").trim()) return false;
+  if(Array.isArray(it.hist)&&it.hist.some(h=>h&&h.old&&"cat" in h.old)) return false;
+  return guessCat(it.desc,[])==="water"; }
+let waterDone=false, waterPDone=false;
+function waterOnce(){
+  if(waterDone||!canWrite||navigator.onLine===false) return; waterDone=true;
+  const list=ALL.filter(x=>x.kind==="expense"&&waterMove(x)); if(!list.length) return;
+  const batch=db.batch(); for(const x of list) batch.update(EXP().doc(x.id),{cat:"water",catLabel:"",hist:histPush(x.hist,{cat:x.cat||"other",catLabel:x.catLabel||""})});
+  batch.commit().then(()=>setTimeout(()=>toast(TX("💧 ")+list.length+TX(" הוצאות על מים עברו לקטגוריה החדשה \"מים\"")),2500)).catch(e=>{ console.error(e); waterDone=false; });
+}
+async function waterMine(c,mine){
+  if(waterPDone||!canWrite||navigator.onLine===false) return; waterPDone=true;
+  const list=mine.filter(x=>!x.type&&waterMove(x)); if(!list.length) return;
+  try{ for(const x of list){ const {id,...rest}=x; await EXP().doc(id).set(await encFor(c,{...rest,cat:"water",catLabel:"",hist:histPush(x.hist,{cat:x.cat||"other",catLabel:x.catLabel||""})})); } }
+  catch(e){ console.error(e); waterPDone=false; }
+}
 async function refreshPersonal(){
   const seq=++pSeq;
   if(!me||!window.crypto||!crypto.subtle){ P=[]; pLoaded=true; return; }
@@ -1012,6 +1035,7 @@ async function refreshPersonal(){
     const out= c? await decryptMine(c) : [];
     if(seq!==pSeq) return;
     const mine=out.filter(x=>tripOf(x)===curTrip);
+    if(c) setTimeout(()=>waterMine(c,out.filter(x=>!x.deleted)),3000);
     CASH=mine.filter(x=>x.type==="cash");
     const fees=CASH.filter(x=>(x.sub==="withdraw"||x.sub==="exchange")&&+x.fee>0).map(x=>{ const st=tripStart(), early= x.sub==="exchange"&&st&&(x.date||"")<st;   /* rate loss on money changed before the flight counts as trip spending */
       return {id:"fee-"+x.id,_wid:x.id,_fee:true,desc:x.sub==="exchange"?TX("הפרשי שער בצ׳יינג׳"):TX("עמלת משיכה"),amount:+x.fee,cur:x.feeCur||x.cur,cat:"other",catLabel:x.sub==="exchange"?"הפרשי שער":TX("עמלות משיכה"),pm:"fee",date:early?st:x.date,createdAt:x.createdAt,tz:x.tz,loc:early?(S.dest||x.loc):x.loc}; });
@@ -1427,7 +1451,7 @@ async function shareRecap(){
 }
 
 /* ---- visual layer: category tiles, hero, insights ---- */
-const CAT_TINT={food:"#FF8A3D",stay:"#6C4BFF",transport:"#14B8A6",fun:"#FF4D8D",party:"#B84DFF",laundry:"#3B82F6",shop:"#F59E0B",other:"#8B85A8"};
+const CAT_TINT={food:"#FF8A3D",water:"#0EA5E9",stay:"#6C4BFF",transport:"#14B8A6",fun:"#FF4D8D",party:"#B84DFF",laundry:"#3B82F6",shop:"#F59E0B",other:"#8B85A8"};
 function catEmoji(it){ if(it.kind==="transfer") return "💸"; if(it._fee) return it.catLabel==="הפרשי שער"?"💱":it._pfx?"💳":"🏧"; const k=it.cat||"other"; const l=(CATNAME[k]||OLD_CATS[k]||"✨").split(" ")[0]; return l; }
 function catTile(it,payer){
   const d=document.createElement("div"); d.className="cattile"; d.style.setProperty("--tint",it.kind==="transfer"?"#0E9F7E":(CAT_TINT[it.cat]||CAT_TINT.other)); d.textContent=catEmoji(it);
@@ -4589,5 +4613,6 @@ EXP().onSnapshot({includeMetadataChanges:true},snap=>{
   if(loaded) refreshPersonal();
   if(!$("setSheet").hidden) renderBin();
   gotItems=true; ready();
+  if(!snap.metadata?.fromCache) setTimeout(waterOnce,3000);
 },e=>{ console.error(e); });
 })();
