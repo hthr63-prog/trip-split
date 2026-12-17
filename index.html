@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261217085420"></script>
+<script src="theme.js?v=20261217091430"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -841,6 +841,26 @@ html[data-quick="1"] .add-cta .plus{background:linear-gradient(135deg,#FFD45E,#F
 .seg.sfseg button{padding:4px 11px;font-size:.8rem;min-height:30px;border:0;background:transparent;border-radius:999px;color:var(--muted);font-weight:600}
 .seg.sfseg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 2px 8px -4px rgba(30,22,64,.35)}
 .sf-big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sofar.has-jar .sf-big{position:relative;padding-inline-end:96px;min-height:112px;align-content:flex-start}
+.sf-jar{position:absolute;inset-inline-end:0;top:-6px;width:84px;height:108px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.sf-jar:active{scale:.96}
+.pass-cer{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(14,8,40,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0);transition:background .4s,backdrop-filter .4s,-webkit-backdrop-filter .4s;cursor:pointer}
+.pass-cer.in{background:rgba(14,8,40,.64);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+.pass-cer.out{background:rgba(14,8,40,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}
+.pc-card{width:min(70vw,300px);display:grid;gap:16px;justify-items:center;opacity:0;transform:translate(-22vw,-38vh) scale(.35) rotate(-8deg);transition:transform .5s cubic-bezier(.2,.9,.25,1.12),opacity .3s}
+.pass-cer.in .pc-card{opacity:1;transform:none}
+.pass-cer.out .pc-card{opacity:0;transform:translate(-22vw,-38vh) scale(.3) rotate(-8deg);transition:transform .45s cubic-bezier(.5,0,.75,0),opacity .4s .05s}
+.pass-cer.hit .pc-svg{animation:pcHit .4s ease-out}
+@keyframes pcHit{0%{transform:none}18%{transform:translateY(7px) scale(.98)}42%{transform:translate(-3px,-2px)}68%{transform:translate(2px,1px)}100%{transform:none}}
+.pc-svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 26px 40px rgba(0,0,0,.5))}
+.pass-cer .cur:not(.slam) .stp{opacity:0}
+.pass-cer .cur.slam .stp{animation:stampIn .62s cubic-bezier(.3,.7,.2,1.25) both;transform-box:fill-box;transform-origin:center}
+.pass-cer .cur.slam .ink{animation:inkOut .7s ease-out .3s both}
+.pc-txt{color:#fff;text-align:center;opacity:0;transform:translateY(10px);transition:opacity .4s 1.05s,transform .4s 1.05s}
+.pass-cer.in .pc-txt{opacity:1;transform:none}
+.pc-txt b{display:block;font-size:1.55rem;font-weight:800;line-height:1.2}
+.pc-txt small{font-size:.95rem;opacity:.88}
+.pc-ink{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 .sf-big b{font-family:var(--display);font-weight:800;font-size:2.3rem;line-height:1;letter-spacing:-.02em;color:var(--ink)}
 .sf-sub{color:var(--muted);font-size:.92rem}
 .sf-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--surface-2);gap:2px}
@@ -1436,7 +1456,7 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
     <div class="sf-top"><span class="sf-k" id="sfKick">עד עכשיו</span><div class="seg sfseg" id="sfSeg"></div></div>
     <div class="seg sfplace" id="sfPlace" hidden></div>
     <div class="sf-day" id="sfDay" hidden><button class="sfd-b" id="sfPrev" type="button" aria-label="יום קודם">›</button><label class="sfd-l"><span id="sfDayL"></span><input type="date" id="sfDayI" aria-label="בחירת יום"></label><button class="sfd-b" id="sfNext" type="button" aria-label="יום הבא">‹</button><button class="sfd-t" id="sfToday" type="button" hidden>להיום</button></div>
-    <div class="sf-big"><b class="num" id="sfBig">—</b><span class="sf-sub" id="sfSub"></span></div>
+    <div class="sf-big"><b class="num" id="sfBig">—</b><span class="sf-sub" id="sfSub"></span><canvas class="sf-jar" id="sfJar" role="img" hidden></canvas></div>
     <div class="sf-bar" id="sfBar" hidden><i id="sfBarA"></i><i id="sfBarB"></i></div>
     <div class="sf-row" id="sfRow"></div>
     <button class="sf-budget" id="sfBud" type="button" hidden><span class="t"></span><span class="w num"></span><span class="bar"><i></i></span><span class="rw" hidden></span><span class="go" aria-hidden="true">←</span></button>
@@ -2007,12 +2027,12 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261217085420">
-<script src="config.js?v=20261217085420"></script>
-<script src="i18n.js?v=20261217085420"></script>
-<script src="motion.js?v=20261217085420"></script>
-<script src="fx.js?v=20261217085420"></script>
-<script src="cinema.js?v=20261217085420"></script>
-<script src="app.js?v=20261217085420"></script>
+<meta name="app-v" content="20261217091430">
+<script src="config.js?v=20261217091430"></script>
+<script src="i18n.js?v=20261217091430"></script>
+<script src="motion.js?v=20261217091430"></script>
+<script src="fx.js?v=20261217091430"></script>
+<script src="cinema.js?v=20261217091430"></script>
+<script src="app.js?v=20261217091430"></script>
 </body>
 </html>

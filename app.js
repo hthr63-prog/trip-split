@@ -1769,8 +1769,8 @@ function countryRuns(){
   /* one day of another country's expenses in the middle of a stay (no route to say so) is not a border crossing */
   for(let i=1;i<runs.length-1;i++){ const r=runs[i]; if(!r.route&&r.from===r.to&&runs[i-1].c===runs[i+1].c){ runs[i-1].to=runs[i+1].to; runs.splice(i,2); i--; } }
   if(runs.length) runs[0].from=st;   /* the first country: from the day you flew */
-  /* where you are now: the currency in use, if the days have not shown it yet */
-  if(!S.home&&CTRY[S.localCur]&&S.localCur!=="ILS"&&(!runs.length||runs[runs.length-1].c!==S.localCur)) runs.push({c:S.localCur,from:runs.length?today:st,to:today,now:1});
+  /* where you are now: the currency in use, if the days have not shown it yet (today's own expenses already showing a new country win) */
+  if(!S.home&&CTRY[S.localCur]&&S.localCur!=="ILS"&&(!runs.length||runs[runs.length-1].c!==S.localCur)&&!(runs.length>1&&runs[runs.length-1].from===today)) runs.push({c:S.localCur,from:runs.length?today:st,to:today,now:1});
   if(runs.length) runs[runs.length-1].to=today;
   return runs;
 }
@@ -1862,9 +1862,36 @@ function bookPassport(){ const d=passportData(), st=tripStart(); const list=[{c:
 /* the towns of one country stay: the small stamps under it in the passport */
 function runTowns(r){ if(r.home||r.soon) return []; const PC=placeCtx();
   return PC.stays.map((x,i)=>({x,c:(x.c&&CTRY[x.c])?x.c:PC.major[i]})).filter(o=>o.c===r.c&&o.x.d<=r.to&&(o.x.e||r.to)>=r.from).map(o=>({n:o.x.n,d:o.x.d<r.from?r.from:o.x.d})); }
-function stampSlam(big){
+/* a new country: the passport comes up big in the middle, the stamp comes down hard, ink flies, and it goes back to its place */
+function stampCeremony(){
+  const d=passportData(); if(!d.cur||d.soon||calm()||document.querySelector(".pass-cer")) return false; const c=d.cur.c;
+  const o=document.createElement("div"); o.className="pass-cer"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("חותמת חדשה בדרכון"));
+  const card=document.createElement("div"); card.className="pc-card"; card.innerHTML='<svg viewBox="0 0 150 180" class="pc-svg" font-family="Assistant, Arial, sans-serif" aria-hidden="true">'+passportSVG(d)+'</svg>';
+  const n=new Set(d.runs.map(r=>r.c)).size, t=document.createElement("div"); t.className="pc-txt";
+  const b=document.createElement("b"); b.textContent=TX("ברוכים הבאים ל")+PL(ctryName(c))+" "+ctryFlag(c);
+  const s=document.createElement("small"); s.textContent=TX("כניסה · ")+stampDate(d.cur.from)+" · "+(n<=1?TX("המדינה הראשונה בטיול"):TX("המדינה ה-")+n+TX(" בטיול")); t.append(b,s); card.appendChild(t);
+  const ink=document.createElement("canvas"); ink.className="pc-ink"; o.append(ink,card); document.body.appendChild(o);
+  let gone=false; const end=()=>{ if(gone) return; gone=true; o.classList.add("out"); setTimeout(()=>{ o.remove(); stampSlam(false,true); },480); };
+  o.addEventListener("click",end); setTimeout(end,3600);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>o.classList.add("in")));
+  setTimeout(()=>{ const g=card.querySelector(".cur"); if(g) g.classList.add("slam"); },480);
+  setTimeout(()=>{ buzz([28,40,18]); sound("stamp"); o.classList.add("hit"); const st=card.querySelector(".cur .stp"), r=st?st.getBoundingClientRect():card.getBoundingClientRect();
+    const col=(st&&st.querySelector("[stroke]")&&st.querySelector("[stroke]").getAttribute("stroke"))||RED; inkSplash(ink,r.left+r.width/2,r.top+r.height/2,col); },480+330);
+  return true; }
+function inkSplash(cv,cx,cy,col){ const dpr=Math.min(2,devicePixelRatio||1), W=innerWidth, H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; const x=cv.getContext("2d"); x.scale(dpr,dpr);
+  const drops=[]; for(let i=0;i<46;i++){ const a=Math.random()*Math.PI*2, v=120+Math.random()*420; drops.push({x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-80,r:1+Math.random()*3.6,life:1}); }
+  const blots=[]; for(let i=0;i<7;i++){ const a=Math.random()*Math.PI*2, dd=40+Math.random()*70; blots.push({x:cx+Math.cos(a)*dd,y:cy+Math.sin(a)*dd*.8,r:1.5+Math.random()*4}); }
+  let last=performance.now(), t0=last;
+  const tick=t=>{ const dt=Math.min(.033,(t-last)/1000); last=t; const age=(t-t0)/1000; x.clearRect(0,0,W,H); x.fillStyle=col;
+    for(const b of blots){ x.globalAlpha=Math.max(0,.75-age*.25); x.beginPath(); x.arc(b.x,b.y,b.r,0,Math.PI*2); x.fill(); }
+    for(const p of drops){ p.vy+=700*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=.98; p.life-=dt*1.1; if(p.life<=0) continue; x.globalAlpha=Math.max(0,p.life); x.beginPath(); x.arc(p.x,p.y,p.r,0,Math.PI*2); x.fill(); }
+    x.globalAlpha=1; if(age<2.6&&cv.isConnected) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); }
+function stampSlam(big,after){
+  if(big&&!after&&stampCeremony()) return;
   const P=$("pstamp"); const g=P&&P.querySelector(".cur"); if(!g||calm()) return;
   g.classList.remove("slam"); void g.getBoundingClientRect(); g.classList.add("slam"); setTimeout(()=>g.classList.remove("slam"),900);
+  if(after){ setTimeout(()=>{ buzz(8); },200); return; }
   setTimeout(()=>{ buzz(big?[16,40,10]:12); sound("stamp"); const H=$("hero"); if(H&&big){ H.classList.remove("thud"); void H.offsetWidth; H.classList.add("thud"); setTimeout(()=>H.classList.remove("thud"),400); } },big?330:200);
 }
 /* the whole passport: every country of the trip, its stamp, when you came in and how long you stayed */
@@ -1968,6 +1995,77 @@ function nearTap(box,sel){ box.addEventListener("click",e=>{ if(e.target.closest
 nearTap($("sofar").querySelector(".sf-top"),"#sfSeg button");
 nearTap($("showin"),".chip,.curbtn"); nearTap($("sfShow"),".chip,.curbtn");
 /* ---- "so far": spent until now, for the trip / this month / today ---- */
+/* ================= the jar of the day: a coin for every bit spent, up to a line at the daily average =================
+   Coins drop in as you spend; tilt the phone and they slide, shake it and they jump (after one tap allows the motion
+   sensor on iPhone). Past the line the glass turns amber, far past it red. Midnight: an empty jar. Asleep when still. */
+const JAR={c:null,coins:[],key:"",n:0,g:{x:0,y:1},raf:0,still:0,motion:false,asked:false,state:"",sym:"฿"};
+function jarGeom(){ const W=84,H=108; return {W,H,L:9,R:W-9,T:24,B:H-7,r:5.4}; }
+function jarCap(){ const G=jarGeom(); return Math.floor((G.R-G.L)*(G.B-G.T)*0.8/(Math.PI*G.r*G.r)); }
+function renderJar(show,spent,avg,day){
+  const cv=$("sfJar"), box=$("sofar"); if(!cv) return; cv.hidden=!show; box.classList.toggle("has-jar",!!show); if(!show){ jarStop(); return; }
+  if(JAR.c!==cv){ JAR.c=cv; const G=jarGeom(), dpr=Math.min(3,window.devicePixelRatio||1); cv.width=G.W*dpr; cv.height=G.H*dpr; cv.style.width=G.W+"px"; cv.style.height=G.H+"px"; cv.getContext("2d").setTransform(dpr,0,0,dpr,0,0);
+    cv.onclick=()=>{ buzz(8); jarShake(1); jarAskMotion(); };
+    jarAskMotion(true); }
+  const cap=jarCap(), full=avg>0?avg*1.4:Math.max(spent,1)*2, n=spent>0?Math.max(1,Math.min(cap,Math.round(spent/full*cap))):0;
+  JAR.state= avg>0&&spent>avg*1.4 ? "red" : avg>0&&spent>avg ? "amber" : ""; JAR.line= avg>0 ? 1/1.4 : 0; JAR.sym=(CUR[showCur]&&CUR[showCur].sym)||"";
+  cv.setAttribute("aria-label",TX("צנצנת היום: ")+fmt(spent,showCur)+(avg>0?TX(" מתוך ממוצע של ")+fmt(avg,showCur)+TX(" ליום"):""));
+  const key=day+"|"+showCur;
+  if(key!==JAR.key){ JAR.key=key; JAR.coins=[]; jarFill(n,true); }
+  else if(n>JAR.coins.length){ const add=n-JAR.coins.length; jarFill(add,false); if(!calm()){ setTimeout(()=>{ sound(add>2?"coins":"coin"); },260); } }
+  else if(n<JAR.coins.length){ JAR.coins.sort((a,b)=>a.y-b.y).splice(0,JAR.coins.length-n); }
+  jarRun();
+}
+/* settled: built up in rows from the bottom; new: dropped in from the neck */
+function jarFill(k,settled){ const G=jarGeom(), per=Math.floor((G.R-G.L)/(G.r*2)); let row=0,col=0;
+  if(settled){ for(let i=0;i<k;i++){ const off=(row%2)*G.r; JAR.coins.push({x:G.L+G.r+off+col*G.r*2+(Math.random()-.5),y:G.B-G.r-row*G.r*1.75,vx:0,vy:0,t:Math.random()*6}); col++; if(col>=per-(row%2)){ col=0; row++; } }
+    for(let i=0;i<90;i++) jarStep(1/60,true); return; }
+  for(let i=0;i<k;i++) JAR.coins.push({x:G.L+G.r+Math.random()*(G.R-G.L-G.r*2),y:G.T-14-i*11,vx:(Math.random()-.5)*40,vy:60,t:Math.random()*6}); JAR.still=0; }
+function jarStep(dt,quiet){ const G=jarGeom(), cs=JAR.coins, r=G.r, g=900; let mv=0;
+  for(const c of cs){ c.px=c.x; c.py=c.y; c.vx+=JAR.g.x*g*dt; c.vy+=JAR.g.y*g*dt; c.vx*=.992; c.vy*=.992; c.x+=c.vx*dt; c.y+=c.vy*dt; }
+  for(let it=0;it<4;it++){
+    for(let i=0;i<cs.length;i++){ const a=cs[i];
+      for(let j=i+1;j<cs.length;j++){ const b=cs[j], dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy; if(d2>=4*r*r||d2===0) continue;
+        const d=Math.sqrt(d2), o=(2*r-d)/2, nx=dx/d, ny=dy/d; a.x-=nx*o; a.y-=ny*o; b.x+=nx*o; b.y+=ny*o;
+        const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny; if(rv<0){ const im=-(1.25)*rv/2; a.vx-=im*nx; a.vy-=im*ny; b.vx+=im*nx; b.vy+=im*ny; } }
+      if(a.x<G.L+r){ a.x=G.L+r; a.vx=Math.abs(a.vx)*.3; } if(a.x>G.R-r){ a.x=G.R-r; a.vx=-Math.abs(a.vx)*.3; }
+      if(a.y>G.B-r){ a.y=G.B-r; a.vy=-Math.abs(a.vy)*.25; a.vx*=.9; } if(a.y<G.T-40&&a.vy<0){ a.y=G.T-40; a.vy=0; }
+      /* the rounded bottom corners */
+      for(const cx of [G.L+10,G.R-10]){ const cy=G.B-10, ex=a.x-cx, ey=a.y-cy; if(ey>0&&((cx<G.W/2&&ex<0)||(cx>G.W/2&&ex>0))){ const dd=Math.hypot(ex,ey), lim=10-r; if(dd>lim&&lim>0){ a.x=cx+ex/dd*lim; a.y=cy+ey/dd*lim; a.vx*=.5; a.vy*=.5; } } } } }
+  /* how far the coins really moved (a coin resting on others keeps some speed that the pile cancels) */
+  for(const c of cs){ mv=Math.max(mv,(Math.abs(c.x-c.px)+Math.abs(c.y-c.py))/dt); c.t+=(c.vx)*dt*.05; }
+  return mv; }
+function jarDraw(){ const cv=JAR.c; if(!cv) return; const x=cv.getContext("2d"), G=jarGeom(); x.clearRect(0,0,G.W,G.H);
+  const dark=document.documentElement.dataset.theme==="dark", st=JAR.state, edge= st==="red"?"#EF4444":st==="amber"?"#F59E0B":dark?"rgba(196,181,253,.55)":"rgba(108,75,255,.42)";
+  const body=()=>{ x.beginPath(); x.moveTo(G.L-3,G.T-6); x.lineTo(G.L-3,G.B-8); x.quadraticCurveTo(G.L-3,G.B+3,G.L+8,G.B+3); x.lineTo(G.R-8,G.B+3); x.quadraticCurveTo(G.R+3,G.B+3,G.R+3,G.B-8); x.lineTo(G.R+3,G.T-6); };
+  body(); x.fillStyle= st==="red"?"rgba(239,68,68,.10)":st==="amber"?"rgba(245,158,11,.10)":dark?"rgba(255,255,255,.06)":"rgba(108,75,255,.05)"; x.fill();
+  /* the line at the daily average */
+  if(JAR.line){ const y=G.B-(G.B-G.T)*JAR.line; x.save(); x.setLineDash([3,3]); x.strokeStyle=dark?"rgba(255,255,255,.45)":"rgba(30,22,64,.35)"; x.lineWidth=1; x.beginPath(); x.moveTo(G.L-1,y); x.lineTo(G.R+1,y); x.stroke(); x.restore(); }
+  for(const c of JAR.coins.slice().sort((a,b)=>a.y-b.y)){ const gr=x.createRadialGradient(c.x-1.8,c.y-2,.5,c.x,c.y,G.r); gr.addColorStop(0,"#FFF3B0"); gr.addColorStop(.45,"#FFCB2E"); gr.addColorStop(1,"#C98A00");
+    x.beginPath(); x.arc(c.x,c.y,G.r,0,Math.PI*2); x.fillStyle=gr; x.fill(); x.lineWidth=.8; x.strokeStyle="rgba(140,90,0,.75)"; x.stroke();
+    x.beginPath(); x.arc(c.x,c.y,G.r-1.8,0,Math.PI*2); x.strokeStyle="rgba(255,248,200,.7)"; x.lineWidth=.6; x.stroke();
+    if(JAR.sym&&JAR.sym.length<=2){ x.save(); x.translate(c.x,c.y); x.rotate(Math.sin(c.t)*.5); x.fillStyle="rgba(130,80,0,.85)"; x.font="800 6px system-ui,sans-serif"; x.textAlign="center"; x.textBaseline="middle"; x.fillText(JAR.sym,0,.4); x.restore(); } }
+  /* glass on top: the outline, a shine, the neck and the lid */
+  body(); x.lineWidth=2; x.strokeStyle=edge; x.stroke();
+  x.beginPath(); x.moveTo(G.L+3,G.T+4); x.lineTo(G.L+3,G.B-14); x.strokeStyle="rgba(255,255,255,.55)"; x.lineWidth=2.2; x.lineCap="round"; x.stroke();
+  const lg=x.createLinearGradient(0,G.T-20,0,G.T-8); lg.addColorStop(0,"#8B6CFF"); lg.addColorStop(1,"#6C4BFF");
+  x.beginPath(); x.roundRect(G.L-6,G.T-19,G.R-G.L+12,11,4); x.fillStyle=st==="red"?"#EF4444":st==="amber"?"#F59E0B":lg; x.fill();
+  x.fillStyle="rgba(255,255,255,.35)"; x.fillRect(G.L-2,G.T-17,G.R-G.L+4,2); }
+function jarRun(){ if(calm()){ for(let i=0;i<120;i++) jarStep(1/60,true); jarDraw(); return; } JAR.age=0; if(JAR.raf) return; JAR.still=0;
+  let last=performance.now();
+  const tick=t=>{ const dt=Math.min(1/30,(t-last)/1000)||1/60; last=t; const mv=jarStep(dt); jarDraw();
+    if(mv<6) JAR.still++; else JAR.still=0;
+    if(JAR.still>45||++JAR.age>60*12||!JAR.c||JAR.c.hidden||document.hidden){ JAR.raf=0; return; } JAR.raf=requestAnimationFrame(tick); };
+  JAR.raf=requestAnimationFrame(tick); }
+function jarStop(){ if(JAR.raf) cancelAnimationFrame(JAR.raf); JAR.raf=0; }
+function jarShake(p){ for(const c of JAR.coins){ c.vx+=(Math.random()-.5)*220*p; c.vy-=(80+Math.random()*160)*p; } jarRun(); }
+/* the phone's tilt moves the coins; a shake makes them jump. iPhone asks once, on a tap */
+/* auto: on load, quietly. Android allows it then; iPhone says no until a tap, and the tap asks again */
+function jarAskMotion(auto){ if(JAR.motion||JAR.asked) return; if(!auto) JAR.asked=true;
+  const go=()=>{ JAR.motion=true; store("trip-jar-motion","1");
+    addEventListener("deviceorientation",e=>{ if(e.gamma==null) return; const gx=Math.sin((e.gamma||0)*Math.PI/180), gy=Math.max(.18,Math.sin((e.beta||0)*Math.PI/180)), m=Math.hypot(gx,gy)||1, nx=gx/m, ny=gy/m;
+      if(Math.abs(nx-JAR.g.x)+Math.abs(ny-JAR.g.y)>.04){ JAR.g={x:nx,y:ny}; if(JAR.c&&!JAR.c.hidden) jarRun(); } });
+    let lastShake=0; addEventListener("devicemotion",e=>{ const a=e.acceleration; if(!a) return; const m=Math.hypot(a.x||0,a.y||0,a.z||0); if(m>14&&Date.now()-lastShake>350&&JAR.c&&!JAR.c.hidden){ lastShake=Date.now(); jarShake(Math.min(2,m/14)); sound("coins"); buzz(6); } }); };
+  try{ const D=window.DeviceOrientationEvent; if(D&&typeof D.requestPermission==="function"){ D.requestPermission().then(s=>{ if(s==="granted"&&!JAR.motion){ try{ const M=window.DeviceMotionEvent; if(M&&typeof M.requestPermission==="function") M.requestPermission().catch(()=>{}); }catch(e){} go(); if(!auto) toast(TX("🫙 עכשיו הטו את הטלפון, או נערו אותו")); } }).catch(()=>{}); } else if(D){ go(); } }catch(e){} }
 let sfDay=null;   /* the day the "today" tab shows: null is today; an earlier day to see what it cost */
 let sfScope=(()=>{ try{ return localStorage.getItem("trip-sf")||"trip"; }catch(e){ return "trip"; } })();
 function sfDays(scope){
@@ -2044,10 +2142,12 @@ function renderSofar(){
   const firstPrep=[...SI.filter(x=>x.kind!=="transfer"),...(personal?SP:[])].filter(pre).map(x=>x.date||td).sort()[0];
   const prepDays= firstPrep&&firstPrep<=td ? dd(firstPrep,td) : 0;
   /* third column, by the tab: trip = per day, month = per month, today = per day with today against it */
+  let jarSpent=0, jarAvg=0;
   const avgCell=(total,sumFor)=>{
     const pFilter= preTrip ? pre : onTrip, pDays= preTrip ? prepDays : sfDays("trip"), pStart= preTrip ? firstPrep : st;
+    jarSpent=total;
     if(!pDays){ daysCell(); return; }
-    const daily=sumFor(pFilter)/pDays, tail= preTrip ? TX(" בהכנות") : "";
+    const daily=sumFor(pFilter)/pDays, tail= preTrip ? TX(" בהכנות") : ""; if(!preTrip) jarAvg= scope==="day"&&pDays>1 ? (sumFor(pFilter)-sumFor(it=>pFilter(it)&&inScope(it)))/(pDays-1) : daily;   /* the jar: the other days' average, so the day does not move its own line */
     let val=daily, label=TX("ממוצע ליום")+tail, badge=null;
     if(scope==="month"){
       val=daily*30.44; label=(pDays>=30?TX("ממוצע לחודש"):TX("קצב לחודש"))+tail;
@@ -2110,6 +2210,7 @@ function renderSofar(){
     cell(own,TX("לבד"),"#14B8A6"); cell(tog,TX("ביחד"),"linear-gradient(135deg,#6C4BFF,#FF4D8D)");
     avgCell(all,f=>SP.filter(f).reduce((a,it)=>a+V(it),0)+SMS.filter(f).reduce((a,it)=>a+V(it),0));
   }
+  try{ renderJar(scope==="day"&&!preTrip,jarSpent,jarAvg,dayX); }catch(e){ console.error(e); }
   /* a tap on the note lists what was left out and why, so a gap is never a mystery */
   { const sub=$("sfSub"); let n=sub.parentNode.querySelector(".sf-left"); if(!leftOut.length){ if(n) n.remove(); }
     else { if(!n){ n=document.createElement("button"); n.type="button"; n.className="sf-left"; sub.after(n); }
