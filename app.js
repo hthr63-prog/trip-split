@@ -1613,6 +1613,8 @@ async function askHere(force){
 }
 setTimeout(askHere,1500);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") askHere(); });
+/* back in the app: the card is on today again */
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&sfDay){ sfDay=null; try{ renderSofar(); }catch(e){} } });
 /* ================= the visa: days left in the country =================
    Days allowed are set once per country (the rules for an Israeli passport change, so they are asked, not guessed);
    the day of entry comes from the journey (the first day of the trip in that country), and can be changed.
@@ -1968,12 +1970,17 @@ function renderSofar(){
   const tabs=[["trip",TX("הטיול")],...(town||ctry?[["town",TX("היעד")]]:[]),["month",TX("החודש")],["day",TX("היום")]];
   /* the saved choice stays; until the places have loaded the card shows the trip */
   const scope= sfScope==="town"&&!here ? "trip" : sfScope;
-  seg($("sfSeg"),tabs,v=>v===scope,v=>{ sfScope=v; try{ localStorage.setItem("trip-sf",v); }catch(e){} renderSofar(); });
-  /* the day tab can go back: yesterday, last week, any day of the trip */
+  /* the day tab can go back: yesterday, last week, any day of the trip. An earlier day never looks like today:
+     the tab shows its date, the card turns amber and says "not today"; going to another tab or back into the app returns to today */
   const dayMin=tripStart()||"", dayX= sfDay&&sfDay<td&&(!dayMin||sfDay>=dayMin) ? sfDay : td, past=dayX!==td;
+  const dm=x=>{ const [,m,d]=x.split("-"); return +d+"."+(+m); };
+  seg($("sfSeg"),tabs.map(t=>t[0]==="day"&&past?["day","📅 "+dm(dayX)]:t),v=>v===scope,v=>{ if(v!==sfScope) sfDay=null; sfScope=v; try{ localStorage.setItem("trip-sf",v); }catch(e){} renderSofar(); });
+  box.classList.toggle("past",scope==="day"&&past);
   { const nav=$("sfDay"); nav.hidden= scope!=="day";
     if(scope==="day"){ const go=d=>{ buzz(4); sfDay= !d||d>=td ? null : d; renderSofar(); };
-      $("sfDayL").textContent= past ? (dayX===dayAdd(td,-1)?TX("אתמול · "):"")+dayLabel(dayX) : TX("היום · ")+new Date(td+"T12:00").toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long"});
+      { const L=$("sfDayL"); L.innerHTML=""; const tg=document.createElement("small"); tg.className="sfd-tag "+(past?"old":"now");
+        const ago=daysBetween(dayX,td); tg.textContent= past ? (ago===1?TX("⏪ לא היום · אתמול"):TX("⏪ לא היום · לפני ")+ago+TX(" ימים")) : TX("● היום · עכשיו");
+        const dt=document.createElement("span"); dt.textContent=new Date(dayX+"T12:00").toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long"}); L.append(tg,dt); }
       $("sfPrev").disabled= !!dayMin&&dayX<=dayMin; $("sfPrev").onclick=()=>go(dayAdd(dayX,-1));
       $("sfNext").disabled= !past; $("sfNext").onclick=()=>go(dayAdd(dayX,1));
       $("sfToday").hidden= !past; $("sfToday").onclick=()=>go(null);
@@ -2366,7 +2373,7 @@ $("pDesc").addEventListener("keydown",e=>{ if(e.key==="Enter") $("pAmt").focus()
 let stScope="trip", stMonth=null, locScope="couple";
 /* where the last tap was: the next screen grows out of that spot */
 let lastTap=null; document.addEventListener("pointerdown",e=>{ lastTap={x:e.clientX,y:e.clientY,t:Date.now()}; },{capture:true,passive:true});
-function goView(v){
+function goView(v){ sfDay=null;
   /* the current screen shrinks back into the distance and the new one opens as a circle from the button you pressed */
   if(document.startViewTransition&&!calm()&&v!==view){ const R=document.documentElement, tp=lastTap&&Date.now()-lastTap.t<1500?lastTap:{x:innerWidth/2,y:innerHeight-40};
     R.style.setProperty("--vx",tp.x+"px"); R.style.setProperty("--vy",tp.y+"px"); R.classList.add("vt-hole");
