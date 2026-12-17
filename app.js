@@ -1627,7 +1627,10 @@ function visaEntry(c){
   if(!first) for(const it of S.items) if(it.kind!=="transfer"&&it.date>=st&&PC.effLoc(it)===c&&(!first||it.date<first)) first=it.date;
   if(!first&&c===S.localCur&&st<=todayStr()) first=st;
   return first?{date:first,auto:true}:null; }
-function visaInfo(c){ const v=visaOf(c), e=visaEntry(c); if(!e) return null; const days=v&&+v.days>0?+v.days:0; if(!days) return {entry:e.date,auto:e.auto,days:0};
+function visaInfo(c){ const v=visaOf(c), e=visaEntry(c); if(!e) return null;
+  /* allowed until a set date (an extension, a stamp with a date): that date is the last day, whatever the entry */
+  if(v&&v.until&&/^\d{4}-\d{2}-\d{2}$/.test(v.until)) return {entry:e.date,auto:e.auto,days:Math.max(1,daysBetween(e.date,v.until)+1),last:v.until,until:true,left:daysBetween(todayStr(),v.until)};
+  const days=v&&+v.days>0?+v.days:0; if(!days) return {entry:e.date,auto:e.auto,days:0};
   const last=dayAdd(e.date,days-1); return {entry:e.date,auto:e.auto,days,last,left:daysBetween(todayStr(),last)}; }
 function visaChip(c){ const i=visaInfo(c), n=(CTRY[c]||"").split(" ").slice(1).join(" "); if(!i) return null;
   if(!i.days) return [TX("🛂 ויזה ל")+n+"?",false];
@@ -1635,27 +1638,32 @@ function visaChip(c){ const i=visaInfo(c), n=(CTRY[c]||"").split(" ").slice(1).j
   if(i.left===0) return [TX("🛂 היום היום האחרון בוויזה!"),true];
   return [TX("🛂 עוד ")+i.left+" "+(i.left===1?TX("יום"):TX("ימים"))+TX(" בוויזה"),i.left<=7]; }
 function openVisa(c){
-  c=c||S.localCur; const n=(CTRY[c]||c).split(" ").slice(1).join(" ")||c; const v=visaOf(c)||{}; let days=+v.days||0; let entry=(visaEntry(c)||{}).date||todayStr(), entrySet=!!v.entry;
+  c=c||S.localCur; const n=(CTRY[c]||c).split(" ").slice(1).join(" ")||c; const v=visaOf(c)||{}; let days=+v.days||0; let entry=(visaEntry(c)||{}).date||todayStr(), entrySet=!!v.entry, until=v.until||"";
   const o=document.createElement("div"); o.className="hist-bg"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("ויזה"));
   const box=document.createElement("div"); box.className="hist"; o.appendChild(box); const close=()=>o.remove(); o.addEventListener("click",e=>{ if(e.target===o) close(); });
   const draw=()=>{ box.innerHTML="";
     const h=document.createElement("div"); h.className="hist-h"; const t=document.createElement("b"); t.textContent=TX("🛂 ויזה · ")+(CTRY[c]||n); const x=document.createElement("button"); x.type="button"; x.className="btn small"; x.textContent=TX("סגירה"); x.onclick=close; h.append(t,x); box.appendChild(h);
     const q=document.createElement("div"); q.className="hint"; q.textContent=TX("כמה ימים מותר לכם להיות ב")+n+"?"; box.appendChild(q);
     const sg=document.createElement("div"); sg.className="seg"; box.appendChild(sg);
-    const opts=[[15,"15"],[30,"30"],[45,"45"],[60,"60"],[90,"90"]]; if(days&&!opts.some(o=>o[0]===days)) opts.push([days,String(days)]); opts.push(["x",TX("אחר…")]);
-    seg(sg,opts.map(o=>[String(o[0]),o[1]]),k=>+k===days,k=>{ if(k==="x"){ const a=parseInt(prompt(TX("כמה ימים?"),days||"30"),10); if(!(a>0)) return; k=String(Math.min(a,365)); } days=+k; draw(); });
+    const opts=[[15,"15"],[30,"30"],[45,"45"],[60,"60"],[90,"90"]]; if(days&&!until&&!opts.some(o=>o[0]===days)) opts.push([days,String(days)]); opts.push(["x",TX("אחר…")],["u",TX("📅 עד תאריך")]);
+    seg(sg,opts.map(o=>[String(o[0]),o[1]]),k=>k==="u"?!!until:(!until&&+k===days),k=>{
+      if(k==="u"){ if(!until) until=dayAdd(entry,(days||30)-1); draw(); return; }
+      if(k==="x"){ const a=parseInt(prompt(TX("כמה ימים?"),days||"30"),10); if(!(a>0)) return; k=String(Math.min(a,365)); } days=+k; until=""; draw(); });
+    if(until){ const ul=document.createElement("label"); ul.className="j-lab"; const us=document.createElement("span"); us.textContent=TX("📅 מותר עד (כולל היום הזה)"); const ui=document.createElement("input"); ui.type="date"; ui.id="visaUntil"; ui.value=until;
+      ui.onchange=()=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(ui.value)){ until=ui.value; draw(); } }; ul.append(us,ui); box.appendChild(ul);
+      days=Math.max(1,daysBetween(entry,until)+1); }
     const lab=document.createElement("label"); lab.className="j-lab"; const sp=document.createElement("span"); sp.textContent=TX("🛬 נכנסתם ב־")+(entrySet?"":TX(" (לפי המסלול)")); const inp=document.createElement("input"); inp.type="date"; inp.value=entry; inp.onchange=()=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(inp.value)){ entry=inp.value; entrySet=true; draw(); } }; lab.append(sp,inp); box.appendChild(lab);
     const info=document.createElement("p"); info.className="here-now";
-    if(days){ const last=dayAdd(entry,days-1), left=daysBetween(todayStr(),last), sd=x=>{ const [y,m,d]=x.split("-"); return +d+"."+(+m)+"."+y.slice(2); }; info.textContent=TX("יום אחרון: ")+sd(last)+" · "+(left>=0?TX("עוד ")+left+TX(" ימים"):TX("⛔ חרגתם ב-")+(-left)+TX(" ימים"))+TX(" · תזכורת שבוע לפני"); }
+    if(days){ const last=until||dayAdd(entry,days-1), left=daysBetween(todayStr(),last), sd=x=>{ const [y,m,d]=x.split("-"); return +d+"."+(+m)+"."+y.slice(2); }; info.textContent=TX("יום אחרון: ")+sd(last)+" · "+(left>=0?TX("עוד ")+left+TX(" ימים"):TX("⛔ חרגתם ב-")+(-left)+TX(" ימים"))+TX(" · תזכורת שבוע לפני"); }
     else info.textContent=TX("בוחרים מספר ימים, והאפליקציה סופרת לאחור ומזכירה שבוע לפני.");
     box.appendChild(info);
     const tip=document.createElement("small"); tip.className="here-tip"; tip.textContent=TX("הכללים לדרכון ישראלי משתנים. כדאי לוודא באתר הרשמי של המדינה או אצל הקונסוליה, ולעדכן כאן אם הארכתם."); box.appendChild(tip);
     const row=document.createElement("div"); row.className="actions";
     const save=document.createElement("button"); save.type="button"; save.className="btn primary small"; save.textContent=TX("שמירה");
-    save.onclick=async()=>{ const T=tripById(curTrip)||{}; const all={...(T.visa||{})}; all[c]= days ? {days,...(entrySet?{entry}:{})} : null; if(!all[c]) delete all[c];
-      const ok=await patchTrip(curTrip,{visa:all}); if(ok!==false){ if(T) T.visa=all; close(); renderHero(); toast(days?TX("🛂 נשמר: ")+days+TX(" ימים ב")+n:TX("🛂 הוויזה הוסרה")); } };
+    save.onclick=async()=>{ const T=tripById(curTrip)||{}; const all={...(T.visa||{})}; all[c]= days ? {days,...(until?{until}:{}),...(entrySet?{entry}:{})} : null; if(!all[c]) delete all[c];
+      const ok=await patchTrip(curTrip,{visa:all}); if(ok!==false){ if(T) T.visa=all; close(); renderHero(); toast(days?(until?TX("🛂 נשמר: מותר עד ")+shortDate(until)+TX(" ב")+n:TX("🛂 נשמר: ")+days+TX(" ימים ב")+n):TX("🛂 הוויזה הוסרה")); } };
     row.appendChild(save);
-    if(v.days){ const del=document.createElement("button"); del.type="button"; del.className="btn small"; del.textContent=TX("הסרה"); del.onclick=()=>{ days=0; save.onclick(); }; row.appendChild(del); }
+    if(v.days){ const del=document.createElement("button"); del.type="button"; del.className="btn small"; del.textContent=TX("הסרה"); del.onclick=()=>{ days=0; until=""; save.onclick(); }; row.appendChild(del); }
     box.appendChild(row); };
   draw(); document.body.appendChild(o);
 }
@@ -1934,6 +1942,7 @@ function nearTap(box,sel){ box.addEventListener("click",e=>{ if(e.target.closest
 nearTap($("sofar").querySelector(".sf-top"),"#sfSeg button");
 nearTap($("showin"),".chip,.curbtn"); nearTap($("sfShow"),".chip,.curbtn");
 /* ---- "so far": spent until now, for the trip / this month / today ---- */
+let sfDay=null;   /* the day the "today" tab shows: null is today; an earlier day to see what it cost */
 let sfScope=(()=>{ try{ return localStorage.getItem("trip-sf")||"trip"; }catch(e){ return "trip"; } })();
 function sfDays(scope){
   const td=todayStr(); if(scope==="day") return 1;
@@ -1960,6 +1969,15 @@ function renderSofar(){
   /* the saved choice stays; until the places have loaded the card shows the trip */
   const scope= sfScope==="town"&&!here ? "trip" : sfScope;
   seg($("sfSeg"),tabs,v=>v===scope,v=>{ sfScope=v; try{ localStorage.setItem("trip-sf",v); }catch(e){} renderSofar(); });
+  /* the day tab can go back: yesterday, last week, any day of the trip */
+  const dayMin=tripStart()||"", dayX= sfDay&&sfDay<td&&(!dayMin||sfDay>=dayMin) ? sfDay : td, past=dayX!==td;
+  { const nav=$("sfDay"); nav.hidden= scope!=="day";
+    if(scope==="day"){ const go=d=>{ buzz(4); sfDay= !d||d>=td ? null : d; renderSofar(); };
+      $("sfDayL").textContent= past ? (dayX===dayAdd(td,-1)?TX("אתמול · "):"")+dayLabel(dayX) : TX("היום · ")+new Date(td+"T12:00").toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long"});
+      $("sfPrev").disabled= !!dayMin&&dayX<=dayMin; $("sfPrev").onclick=()=>go(dayAdd(dayX,-1));
+      $("sfNext").disabled= !past; $("sfNext").onclick=()=>go(dayAdd(dayX,1));
+      $("sfToday").hidden= !past; $("sfToday").onclick=()=>go(null);
+      const I=$("sfDayI"); I.max=td; if(dayMin) I.min=dayMin; I.value=dayX; I.onchange=()=>{ if(/^\d{4}-\d{2}-\d{2}$/.test(I.value)) go(I.value); }; } }
   const stT=tripStart();
   const PC=placeCtx();
   /* the town is always taken out of its country's expenses, so it can never cost more than the country */
@@ -1970,7 +1988,7 @@ function renderSofar(){
   /* what happened on the town's days but is not counted there (marked another country, or before the trip) */
   const leftOut= scope==="town"&&place==="town" ? [...SI.filter(it=>it.kind!=="transfer"),...(personal?SP:[])].filter(it=>onTownDays(it)&&!inPlace(it)) : [];
   { const ps=$("sfPlace"); ps.hidden= scope!=="town"; if(scope==="town") seg(ps,[...(town?[["town","🏙️ "+town]]:[]),...(ctry?[["country",CTRY[ctry]]]:[])],v=>v===place,v=>{ store("trip-sf-place",v); renderSofar(); }); }
-  const inScope=it=> scope==="trip" ? true : scope==="town" ? inPlace(it) : scope==="month" ? monthOf(it)===ym : it.date===td;
+  const inScope=it=> scope==="trip" ? true : scope==="town" ? inPlace(it) : scope==="month" ? monthOf(it)===ym : it.date===dayX;
   const V=it=>spend(it);
   /* days in the place: the town's own days on the journey; for the country, every day from the first one there until today */
   let townDays=0; if(place==="town") townDays=[...ownD].filter(([,k])=>stays[k].n===town).length;
@@ -2009,6 +2027,9 @@ function renderSofar(){
       /* per day in this place, against the trip's own average, in money */
       const tDaily= days>0 ? total/days : 0; label=TX("ממוצע ליום ב")+here; val=tDaily;
       if(daily>0&&total>0&&pDays>days){ const diff=tDaily-daily; badge= Math.abs(diff)<0.5 ? ["",TX("בדיוק כמו בטיול")] : [diff>0?"up":"down",(diff>0?"▲ ":"▼ ")+fmt(Math.max(1,Math.round(Math.abs(diff))),showCur)+TX(" מהממוצע בטיול")]; }
+    } else if(scope==="day"&&past){
+      label=TX("ממוצע ליום")+tail;
+      if(daily>0){ const diff=total-daily; badge= Math.abs(diff)/daily<0.03 ? ["",TX("כמו הממוצע")] : [diff>0?"up":"down",(diff>0?"▲ ":"▼ ")+fmt(Math.max(1,Math.round(Math.abs(diff))),showCur)+TX(" מהממוצע")]; }
     } else if(scope==="day"&&pDays>=2&&daily>0){
       const prev=(sumFor(pFilter)-sumFor(it=>pFilter(it)&&inScope(it)))/(pDays-1);
       const est= preTrip ? null : dayEstimate(total,pFilter,sumFor);
@@ -2028,17 +2049,18 @@ function renderSofar(){
     R.appendChild(d);
   };
   const flightNote= preTrip ? TX(" · ✈️ עוד ")+(dd(td,st)-1)+TX(" ימים לטיסה") : "";
-  const scopeWord= scope==="trip" ? TX("בטיול") : scope==="town" ? TX("ב")+here : scope==="month" ? TX("ב")+monthName(ym,true).split(" ")[0] : TX("היום");
+  const scopeWord= scope==="trip" ? TX("בטיול") : scope==="town" ? TX("ב")+here : scope==="month" ? TX("ב")+monthName(ym,true).split(" ")[0] : past ? (dayX===dayAdd(td,-1)?TX("אתמול"):TX("ב-")+shortDate(dayX)) : TX("היום");
+  const pastDay= scope==="day"&&past;
   if(!personal){
     const its=SI.filter(it=>it.kind!=="transfer"&&inScope(it));
     const total=its.reduce((a,it)=>a+V(it),0);
     const mine= me ? its.reduce((a,it)=>a+V(it)*(sharesOf(it)[me]||0),0) : 0;
     const paid= me ? its.reduce((a,it)=>a+V(it)*paidShare(it,me),0) : 0;
-    $("sfKick").textContent=(scope==="town"?TX("הוצאנו "):TX("הוצאנו עד עכשיו "))+scopeWord;
+    $("sfKick").textContent=(scope==="town"||pastDay?TX("הוצאנו "):TX("הוצאנו עד עכשיו "))+scopeWord;
     money($("sfBig"),total,showCur,"sf");
     const all2=SI.filter(it=>it.kind!=="transfer");
     const partsNote=(()=>{ if(scope!=="day") return ""; const ps=its.filter(x=>x._of&&x._parts); if(!ps.length) return ""; return " · "+ps.slice(0,2).map(x=>TX("🗓️ כולל ")+fmt(V(x),showCur)+TX(" מ\"")+(x.desc||TX("הוצאה"))+TX("\" (יום ")+x._part+TX(" מתוך ")+x._parts+")").join(" · "); })();
-    $("sfSub").textContent=( its.length ? nUniq(its)+TX(" הוצאות")+(scope!=="day"&&days>0?" · "+(days===1?TX("יום אחד"):days+TX(" ימים")):"") : (scope==="day"?TX("עוד לא נרשמו הוצאות היום"):TX("עוד לא נרשמו הוצאות")) )+partsNote+flightNote;
+    $("sfSub").textContent=( its.length ? nUniq(its)+TX(" הוצאות")+(scope!=="day"&&days>0?" · "+(days===1?TX("יום אחד"):days+TX(" ימים")):"") : (pastDay?TX("לא נרשמו הוצאות ביום הזה"):scope==="day"?TX("עוד לא נרשמו הוצאות היום"):TX("עוד לא נרשמו הוצאות")) )+partsNote+flightNote;
     $("sfBar").hidden=true;
     { const ah= scope==="trip"||scope==="month" ? spreadAhead(S.items.filter(it=>it.kind!=="transfer")) : 0; if(ah>0.5) $("sfSub").textContent+=TX(" · 🗓️ עוד ")+fmt(ah,showCur)+TX(" שולם מראש לימים הבאים"); }
     if(me){ cell(mine,TX("החלק שלך")); cell(paid,TX("שילמת")); avgCell(total,f=>all2.filter(f).reduce((a,it)=>a+V(it),0)); }
@@ -2048,10 +2070,10 @@ function renderSofar(){
     const own=SP.filter(it=>inScope(it)).reduce((a,it)=>a+V(it),0);
     const tog=SMS.filter(it=>inScope(it)).reduce((a,it)=>a+V(it),0);
     const all=own+tog;
-    $("sfKick").textContent=(scope==="town"?TX("הוצאת "):TX("הוצאת עד עכשיו "))+scopeWord;
+    $("sfKick").textContent=(scope==="town"||pastDay?TX("הוצאת "):TX("הוצאת עד עכשיו "))+scopeWord;
     money($("sfBig"),all,showCur,"sf");
     const partsNoteP=(()=>{ if(scope!=="day") return ""; const ps=[...SP,...SMS].filter(x=>x._of&&x._parts&&inScope(x)); if(!ps.length) return ""; const by=new Map(); for(const x of ps){ const o=by.get(x._of)||{x,v:0}; o.v+=V(x); by.set(x._of,o); } return " · "+[...by.values()].slice(0,2).map(o=>TX("🗓️ כולל ")+fmt(o.v,showCur)+TX(" מ\"")+(o.x.desc||TX("הוצאה"))+TX("\" (יום ")+o.x._part+TX(" מתוך ")+o.x._parts+")").join(" · "); })();
-    $("sfSub").textContent=( all>0 ? TX("לבד + החלק שלך במשותף")+(scope!=="day"&&days>0?" · "+(days===1?TX("יום אחד"):days+TX(" ימים")):"") : (scope==="day"?TX("עוד אין הוצאות היום"):TX("עוד אין הוצאות")) )+partsNoteP+flightNote;
+    $("sfSub").textContent=( all>0 ? TX("לבד + החלק שלך במשותף")+(scope!=="day"&&days>0?" · "+(days===1?TX("יום אחד"):days+TX(" ימים")):"") : (pastDay?TX("לא נרשמו הוצאות ביום הזה"):scope==="day"?TX("עוד אין הוצאות היום"):TX("עוד אין הוצאות")) )+partsNoteP+flightNote;
     const bar=$("sfBar"); bar.hidden=!(all>0);
     if(all>0){ $("sfBarA").style.width=(own/all*100)+"%"; $("sfBarB").style.width=(tog/all*100)+"%"; }
     cell(own,TX("לבד"),"#14B8A6"); cell(tog,TX("ביחד"),"linear-gradient(135deg,#6C4BFF,#FF4D8D)");
