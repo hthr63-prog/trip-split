@@ -1639,12 +1639,21 @@ function visaInfo(c){ const v=visaOf(c), e=visaEntry(c); if(!e) return null;
   const days=v&&+v.days>0?+v.days:0; if(!days) return {entry:e.date,auto:e.auto,days:0};
   const last=dayAdd(e.date,days-1); return {entry:e.date,auto:e.auto,days,last,left:daysBetween(todayStr(),last)}; }
 function visaChip(c){ const i=visaInfo(c), n=(CTRY[c]||"").split(" ").slice(1).join(" "); if(!i) return null;
+  { const lv=leaveOf(c); if(lv&&(!i.days||daysBetween(todayStr(),lv)<i.left)){ const l=daysBetween(todayStr(),lv); if(l>=0) return [l===0?TX("🧳 היום יוצאים מ")+n:l===1?TX("🧳 מחר יוצאים מ")+n:TX("🧳 עוד ")+l+TX(" ימים ב")+n,l<=2]; } }
   if(!i.days) return [TX("🛂 ויזה ל")+n+"?",false];
   if(i.left<0) return [TX("⛔ חרגתם מהוויזה ב-")+(-i.left)+TX(" ימים"),true];
   if(i.left===0) return [TX("🛂 היום היום האחרון בוויזה!"),true];
   return [TX("🛂 עוד ")+i.left+" "+(i.left===1?TX("יום"):TX("ימים"))+TX(" בוויזה"),i.left<=7]; }
-function openVisa(c){
-  c=c||S.localCur; const n=(CTRY[c]||c).split(" ").slice(1).join(" ")||c; const v=visaOf(c)||{}; let days=+v.days||0; let entry=(visaEntry(c)||{}).date||todayStr(), entrySet=!!v.entry, until=v.until||"";
+/* the day you leave a country, when you know it (not where to: that is often not known). Optional; kept with the trip */
+function leaveOf(c){ const T=tripById(curTrip)||{}; const d=(T.leave||{})[c]; return d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d:""; }
+/* after two weeks in a country with no visa and no leaving day: asked once, gently; "not yet" asks again in a week */
+function leaveAsk(){
+  if(!loaded||S.home||!canWrite||!CTRY[S.localCur]) return; const c=S.localCur; if(leaveOf(c)) return; const vi=visaInfo(c); if(!vi||vi.days) return;
+  if(daysBetween(vi.entry,todayStr())<14) return; const k="trip-leaveask-"+c, t=+load(k)||0; if(Date.now()-t<7*864e5) return;
+  setTimeout(()=>{ if(sheetOpen()||document.querySelector(".hist-bg")||Date.now()-(+load(k)||0)<7*864e5) return; store(k,String(Date.now())); const nm=(CTRY[c]||"").split(" ").slice(1).join(" ");
+    toast(TX("🧳 יודעים בערך מתי יוצאים מ")+nm+TX("? לא חובה. עם תאריך תקבלו תזכורת על המזומן שנשאר"),TX("לרשום"),()=>openVisa(c,true),12000); },26000); }
+function openVisa(c,toLeave){
+  c=c||S.localCur; const n=(CTRY[c]||c).split(" ").slice(1).join(" ")||c; const v=visaOf(c)||{}; let leave=leaveOf(c); let days=+v.days||0; let entry=(visaEntry(c)||{}).date||todayStr(), entrySet=!!v.entry, until=v.until||"";
   const o=document.createElement("div"); o.className="hist-bg"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("ויזה"));
   const box=document.createElement("div"); box.className="hist"; o.appendChild(box); const close=()=>o.remove(); o.addEventListener("click",e=>{ if(e.target===o) close(); });
   const draw=()=>{ box.innerHTML="";
@@ -1663,15 +1672,25 @@ function openVisa(c){
     if(days){ const last=until||dayAdd(entry,days-1), left=daysBetween(todayStr(),last), sd=x=>{ const [y,m,d]=x.split("-"); return +d+"."+(+m)+"."+y.slice(2); }; info.textContent=TX("יום אחרון: ")+sd(last)+" · "+(left>=0?TX("עוד ")+left+TX(" ימים"):TX("⛔ חרגתם ב-")+(-left)+TX(" ימים"))+TX(" · תזכורת שבוע לפני"); }
     else info.textContent=TX("בוחרים מספר ימים, והאפליקציה סופרת לאחור ומזכירה שבוע לפני.");
     box.appendChild(info);
+    { const lb=document.createElement("label"); lb.className="j-lab"; lb.id="leaveBox"; const sp=document.createElement("span"); sp.textContent=TX("🧳 מתי יוצאים מ")+n+TX("? (לא חובה)");
+      const li=document.createElement("input"); li.type="date"; li.id="visaLeave"; li.value=leave; li.min=entry; li.onchange=()=>{ leave=/^\d{4}-\d{2}-\d{2}$/.test(li.value)?li.value:""; draw(); };
+      lb.append(sp,li); box.appendChild(lb);
+      const ln=document.createElement("div"); ln.className="leave-row";
+      const lt=document.createElement("small"); lt.className="hint"; lt.textContent= leave ? TX("תזכורת על המזומן שנשאר יומיים לפני") : TX("לא יודעים עדיין? בסדר. אפשר לרשום כשיודעים");
+      ln.appendChild(lt);
+      if(leave){ const nx=document.createElement("button"); nx.type="button"; nx.className="btn small"; nx.id="leaveClear"; nx.textContent=TX("עוד לא יודעים"); nx.onclick=()=>{ leave=""; draw(); }; ln.appendChild(nx); }
+      box.appendChild(ln); }
     const tip=document.createElement("small"); tip.className="here-tip"; tip.textContent=TX("הכללים לדרכון ישראלי משתנים. כדאי לוודא באתר הרשמי של המדינה או אצל הקונסוליה, ולעדכן כאן אם הארכתם."); box.appendChild(tip);
     const row=document.createElement("div"); row.className="actions";
     const save=document.createElement("button"); save.type="button"; save.className="btn primary small"; save.textContent=TX("שמירה");
     save.onclick=async()=>{ const T=tripById(curTrip)||{}; const all={...(T.visa||{})}; all[c]= days ? {days,...(until?{until}:{}),...(entrySet?{entry}:{})} : null; if(!all[c]) delete all[c];
-      const ok=await patchTrip(curTrip,{visa:all}); if(ok!==false){ if(T) T.visa=all; close(); renderHero(); toast(days?(until?TX("🛂 נשמר: מותר עד ")+shortDate(until)+TX(" ב")+n:TX("🛂 נשמר: ")+days+TX(" ימים ב")+n):TX("🛂 הוויזה הוסרה")); } };
+      const lv={...(T.leave||{})}; if(leave) lv[c]=leave; else delete lv[c]; if(!leave) store("trip-leaveask-"+c,String(Date.now()));
+      const ok=await patchTrip(curTrip,{visa:all,leave:lv}); if(ok!==false){ if(T){ T.visa=all; T.leave=lv; } close(); renderHero(); toast(leave&&!days?TX("🧳 נשמר: יוצאים מ")+n+TX(" ב-")+shortDate(leave)+TX(" · תזכורת יומיים לפני"):days?(until?TX("🛂 נשמר: מותר עד ")+shortDate(until)+TX(" ב")+n:TX("🛂 נשמר: ")+days+TX(" ימים ב")+n):TX("🛂 הוויזה הוסרה")); } };
     row.appendChild(save);
-    if(v.days){ const del=document.createElement("button"); del.type="button"; del.className="btn small"; del.textContent=TX("הסרה"); del.onclick=()=>{ days=0; until=""; save.onclick(); }; row.appendChild(del); }
+    if(v.days||leaveOf(c)){ const del=document.createElement("button"); del.type="button"; del.className="btn small"; del.textContent=TX("הסרה"); del.onclick=()=>{ days=0; until=""; leave=""; save.onclick(); }; row.appendChild(del); }
     box.appendChild(row); };
   draw(); document.body.appendChild(o);
+  if(toLeave) setTimeout(()=>{ const l=$("leaveBox"); if(l){ l.scrollIntoView({behavior:"smooth",block:"center"}); flash(l,"glow",900); } },120);
 }
 /* once a day, from a week before the last day */
 /* ================= moving on: settle up before the border =================
@@ -1711,7 +1730,7 @@ function renderHero(){
   /* the visa: days left in this country (tap to set) */
   if(!S.home&&CTRY[S.localCur]){ const vc=visaChip(S.localCur); if(vc){ const el=document.createElement("button"); el.type="button"; el.className="hero-visa"+(vc[1]?" hot":""); el.textContent=vc[0]; el.onclick=()=>{ buzz(5); openVisa(S.localCur); }; C.appendChild(el); } }
   $("heroChips").hidden=!$("heroChips").childElementCount;
-  visaNudge(); cashNudge();
+  visaNudge(); cashNudge(); leaveAsk();
   renderPassport();
 }
 /* leaving a country within two days (the visa's last day, or the day you set to leave in the route):
@@ -1719,6 +1738,7 @@ function renderHero(){
 function cashNudge(){
   if(!loaded||S.home||!CTRY[S.localCur]||S.localCur==="ILS") return; const c=S.localCur, today=todayStr(); let left=null;
   const v=visaInfo(c); if(v&&v.days&&v.left>=0&&v.left<=2) left=v.left;
+  { const lv=leaveOf(c); if(lv){ const l=daysBetween(today,lv); if(l>=0&&l<=2&&(left===null||l<left)) left=l; } }
   const PC=placeCtx(); PC.stays.forEach((x,i)=>{ const xc=(x.c&&CTRY[x.c])?x.c:PC.major[i]; if(xc!==c||!x.e||x.d>today||x.e<today) return; const nx=PC.stays[i+1], nc=nx?((nx.c&&CTRY[nx.c])?nx.c:PC.major[i+1]):null; if(nc===c) return; const l=daysBetween(today,x.e); if(l>=0&&l<=2&&(left===null||l<left)) left=l; });
   if(left===null) return; const k="trip-cashnudge-"+c+"-"+today; if(load(k)) return; store(k,"1");
   const bal= me&&acct&&acctFor===me&&CASH.length ? (cashBalances()[c]||0) : null, nm=PL(ctryName(c));
