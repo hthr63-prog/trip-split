@@ -889,6 +889,7 @@ function mineDay(d){
   return TX("לבד ")+fmt(alone,showCur)+TX(" · ביחד ")+fmt(tog,showCur)+TX(" · משולב ")+fmt(alone+tog,showCur);
 }
 function dayHead(h,d,extra){ h.className="dayhead"; const a=document.createElement("span"); a.textContent=dayLabel(d); h.appendChild(a); if(extra){ const b=document.createElement("span"); b.className="daysum num"; b.textContent=extra; h.appendChild(b); } }
+function nExp(n){ return n===1?TX("הוצאה אחת"):n+TX(" הוצאות"); }
 function dayLabel(s){
   if(!s) return TX("ללא תאריך"); if(s===todayStr()) return TX("היום");
   const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long"});
@@ -1087,7 +1088,7 @@ async function refreshPersonal(){
     const mine=out.filter(x=>tripOf(x)===curTrip);
     if(c) setTimeout(()=>waterMine(c,out.filter(x=>!x.deleted)),3000);
     tagMoveSoon();
-    CASH=mine.filter(x=>x.type==="cash");
+    CASH=mine.filter(x=>x.type==="cash"); countNudge();
     const fees=CASH.filter(x=>(x.sub==="withdraw"||x.sub==="exchange")&&+x.fee>0).map(x=>{ const st=tripStart(), early= x.sub==="exchange"&&st&&(x.date||"")<st;   /* rate loss on money changed before the flight counts as trip spending */
       return {id:"fee-"+x.id,_wid:x.id,_fee:true,desc:x.sub==="exchange"?TX("הפרשי שער בצ׳יינג׳"):TX("עמלת משיכה"),amount:+x.fee,cur:x.feeCur||x.cur,cat:"other",catLabel:x.sub==="exchange"?"הפרשי שער":TX("עמלות משיכה"),pm:"fee",date:early?st:x.date,createdAt:x.createdAt,tz:x.tz,loc:early?(S.dest||x.loc):x.loc}; });
     for(const x of CASH){ const v=cardFee(x); if(v>0) fees.push({id:"cfee-"+x.id,_wid:x.id,_fee:true,desc:TX("עמלת כרטיס ")+feePct()+TX(" על משיכה"),amount:v,cur:x.cur,cat:"other",catLabel:TX("עמלות משיכה"),pm:"fee",date:x.date,createdAt:(x.createdAt||0)+1,tz:x.tz,loc:x.loc}); }
@@ -1187,12 +1188,15 @@ function renderPersonal_(){
   catBars("pCats","pCatPanel",cats);
   const L=$("pLedger"); L.innerHTML="";
   const pq=norm($("pSearch").value);
-  const pbase=P.filter(it=>matches(it,pq));
+  /* the 1% card fees stay in every total, but not as a row a day in the list: one line on top (a search for them still finds them) */
+  const pbase=P.filter(it=>(!it._pfx||pq)&&matches(it,pq));
   const list=pbase.concat(ledgerParts(pbase.filter(x=>!x.offTrip))).sort((x,y)=>(y.date||"").localeCompare(x.date||"")||(y.createdAt||0)-(x.createdAt||0));
   if(!list.length){ const e=document.createElement("div");
     if(pLoaded&&!pq) richEmpty(e,"🔐",TX("עוד אין הוצאות אישיות"),TX("מזכרות, קפה, עיסוי. ")+(fem(me)?TX("רק את רואה אותן."):TX("רק אתה רואה אותן.")),TX("➕ הוצאה אישית"),openAdd);
     else { e.className="empty"; e.textContent=!pLoaded?TX("טוען…"):TX("לא נמצאה הוצאה שמתאימה לחיפוש"); }
     L.appendChild(e); }
+  if(!pq){ const fees=P.filter(x=>x._pfx), fv=fees.reduce((s,x)=>s+spend(x),0);
+    if(fv>0.004){ const f=document.createElement("div"); f.className="pfee-sum"; f.id="pFeeSum"; f.textContent=TX("💳 עמלות כרטיס ")+feePct()+TX(" בטיול: ")+fmt(fv,showCur)+TX(" · נספרות בסכומים, לא מופיעות ברשימה"); L.appendChild(f); } }
   let curDay=null, box=null, skip=false, curMon=null, skipMon=false;
   const fold=!pq, st=foldState(list,"mine"), byDay=fold?groupDays(list):null, tm=todayStr().slice(0,7);
   const shown=fold?list:list.slice(0,listLim.mine);
@@ -1440,7 +1444,7 @@ function recapSlides(d){
   const S2=[];
   S2.push({bg:"g1",kick:d.week?TX("שבוע שעבר בסיכום"):d.loc?TX("הסיכום של"):TX("הטיול שלנו בסיכום"),h:title,p:range,big:"🎬"});
   if(!d.week) S2.push({bg:"g2",kick:TX("יצאנו לדרך"),num:d.days,unit:d.days===1?TX("יום"):TX("ימים"),p:d.countries.length>1?d.countries.length+TX(" מדינות: ")+d.countries.map(c=>CTRY[c].split(" ")[0]).join(" "):(d.countries[0]?CTRY[d.countries[0]]:"")});
-  S2.push({bg:"g3",kick:TX("הוצאנו ביחד"),money:d.total,p:TX("בממוצע ")+fmt(d.avg,"ILS")+TX(" ליום · ")+nUniq(d.items)+TX(" הוצאות")});
+  S2.push({bg:"g3",kick:TX("הוצאנו ביחד"),money:d.total,p:TX("בממוצע ")+fmt(d.avg,"ILS")+TX(" ליום · ")+nExp(nUniq(d.items))});
   if(d.topCat) S2.push({bg:"g4",kick:TX("הכי הרבה הלך על"),big:catName(d.topCat[0]).split(" ")[0],h:catName(d.topCat[0]).split(" ").slice(1).join(" "),p:Math.round(d.topCat[1]/d.total*100)+TX("% מכל ההוצאות · ")+fmt(d.topCat[1],"ILS")});
   if(d.bigDay) S2.push({bg:"g5",kick:TX("היום הכי יקר"),h:dayLabel(d.bigDay[0]),money:d.bigDay[1],p:d.bigDay[2].slice().sort((x,y)=>conv(+y.amount,y.cur,"ILS")-conv(+x.amount,x.cur,"ILS")).slice(0,3).map(it=>it.desc).join(" · ")});
   if(d.bigOne) S2.push({bg:"g6",kick:TX("ההוצאה הכי גדולה"),big:catEmoji(d.bigOne),h:d.bigOne.desc||TX("הוצאה"),p:fmt(+d.bigOne.amount,d.bigOne.cur)+(d.bigOne.cur!=="ILS"?" ≈ "+fmt(conv(+d.bigOne.amount,d.bigOne.cur,"ILS"),"ILS"):"")});
@@ -2067,7 +2071,7 @@ function renderSofar(){
     money($("sfBig"),total,showCur,"sf");
     const all2=SI.filter(it=>it.kind!=="transfer");
     const partsNote=(()=>{ if(scope!=="day") return ""; const ps=its.filter(x=>x._of&&x._parts); if(!ps.length) return ""; return " · "+ps.slice(0,2).map(x=>TX("🗓️ כולל ")+fmt(V(x),showCur)+TX(" מ\"")+(x.desc||TX("הוצאה"))+TX("\" (יום ")+x._part+TX(" מתוך ")+x._parts+")").join(" · "); })();
-    $("sfSub").textContent=( its.length ? nUniq(its)+TX(" הוצאות")+(scope!=="day"&&days>0?" · "+(days===1?TX("יום אחד"):days+TX(" ימים")):"") : (pastDay?TX("לא נרשמו הוצאות ביום הזה"):scope==="day"?TX("עוד לא נרשמו הוצאות היום"):TX("עוד לא נרשמו הוצאות")) )+partsNote+flightNote;
+    $("sfSub").textContent=( its.length ? nExp(nUniq(its))+(scope!=="day"&&days>0?" · "+(days===1?TX("יום אחד"):days+TX(" ימים")):"") : (pastDay?TX("לא נרשמו הוצאות ביום הזה"):scope==="day"?TX("עוד לא נרשמו הוצאות היום"):TX("עוד לא נרשמו הוצאות")) )+partsNote+flightNote;
     $("sfBar").hidden=true;
     { const ah= scope==="trip"||scope==="month" ? spreadAhead(S.items.filter(it=>it.kind!=="transfer")) : 0; if(ah>0.5) $("sfSub").textContent+=TX(" · 🗓️ עוד ")+fmt(ah,showCur)+TX(" שולם מראש לימים הבאים"); }
     if(me){ cell(mine,TX("החלק שלך")); cell(paid,TX("שילמת")); avgCell(total,f=>all2.filter(f).reduce((a,it)=>a+V(it),0)); }
@@ -2300,6 +2304,7 @@ async function save(){
   if(ok&&!editingId) notifyOthers("🧾 "+nm(me||active()[0]?.id)+" "+(fem(me||active()[0]?.id)?TX("הוסיפה"):TX("הוסיף"))+": "+data.desc+" "+fmt(amount,data.cur));
   if(ok&&!editingId) toast((/^⏳/.test($("status").textContent)?TX("⏳ נשמר בטלפון, יעלה כשתחזור קליטה · "):TX("✓ נוסף: "))+label,"ביטול",()=>run(()=>EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null})),6000);
   if(ok&&undoOld) toast(TX("✏️ השינויים נשמרו"),"ביטול",()=>restoreVersion(id,false,undoOld),10000);
+  if(ok&&editingId&&editOrig){ const b4={...editOrig}, af={...editOrig,...patch}; setTimeout(()=>keepCount(b4,af,false),900); }
   if(ok&&!editingId) borderCheck(data);
   if(ok){ done($("saveBtn")); setTimeout(checkStreak,400); }
   if(ok){ const keep=$("fDate").value; resetForm(); $("fDate").value=keep; if(!$("addSheet").hidden) closeSheet("addSheet"); }
@@ -2355,6 +2360,7 @@ async function pSave(){
   if(!ok&&canWrite){ setTimeout(()=>{ openAdd(); showErr("pErr",TX("לא נשמר. בדקו את החיבור ונסו שוב.")); },400); return; }
   if(ok&&!old) toast((/^⏳/.test($("status").textContent)?TX("⏳ נשמר בטלפון, יעלה כשתחזור קליטה · "):TX("✓ נוסף: "))+catEmoji(data)+" "+fmt(amount,data.cur),"ביטול",()=>run(()=>EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null})),6000);
   if(ok&&undoOldP) toast(TX("✏️ השינויים נשמרו"),"ביטול",()=>restoreVersion(id,true,undoOldP),10000);
+  if(ok&&old){ const b4={...old}, af={...old,...data}; setTimeout(()=>keepCount(b4,af,true),900); }
   if(ok&&!old) borderCheck(data);
   if(ok){ done($("pSave")); setTimeout(checkStreak,400); }
   if(ok){ const keep=$("pDate").value; pReset(); $("pDate").value=keep; if(!$("addSheet").hidden) closeSheet("addSheet"); }
@@ -3708,12 +3714,20 @@ function syncCardFees(){
   const out=[...days.values()].map(o=>({id:"pfee-"+o.date+"-"+o.cur,_fee:true,_pfx:true,desc:TX("עמלת כרטיס ")+feePct()+(o.n>1?" · "+o.n+TX(" תשלומים"):""),amount:r2(o.v),cur:o.cur,cat:"other",catLabel:TX("עמלות כרטיס"),pm:"fee",date:o.date,createdAt:o.createdAt,tz:o.tz,loc:o.loc}));
   P=[...P.filter(x=>!x._pfx),...out];
 }
+function lastCount(){ const t=CASH.filter(isCount).map(x=>x.createdAt||0); return t.length?Math.max(...t):0; }
+function startCount(){ caMode="count"; cashForm=null; openCash("a","caAmt"); setTimeout(()=>{ const w=$("cashA"); if(w) w.scrollIntoView({behavior:"smooth",block:"center"}); },120); }
+/* once a week: how much is really in the wallet? (from the last count, or from the first wallet entry) */
+function countNudge(){
+  if(!me||!(acct&&acctFor===me)||!CASH.length) return; const from=lastCount()||cashSince(); if(!(from>0)||Date.now()-from<7*864e5) return;
+  const k="trip-countnudge-"+todayStr(); if(load(k)) return;
+  setTimeout(()=>{ if(sheetOpen()||load(k)) return; store(k,"1"); const d=Math.floor((Date.now()-from)/864e5);
+    toast(TX("🔢 עבר שבוע")+(d>7?TX(" (")+d+TX(" ימים)"):"")+TX(" מהספירה האחרונה. כמה יש לך בארנק?"),TX("לספור"),()=>{ goView("personal"); setTimeout(startCount,450); },12000); },20000); }
 function cashSince(){ return Math.min(...CASH.map(x=>x.createdAt||Infinity)); }
 const CASH_LBL={withdraw:"🏧 משיכה מכספומט",adjust:"± עדכון ידני",reset:"🔄 איפוס ארנק",exchange:"💱 החלפת מטבע",bring:"💼 מזומן מהבית",gift:"🎁 התקבל במזומן",deposit:"🔒 פיקדון",depret:"↩️ פיקדון חזר",refgot:"📥 החזר התקבל"};
 function cashMoves(){
   const since=cashSince(), out=[];
   const mv=(x,cur,v,kind,label)=>out.push({at:x.createdAt||0,date:x.date,cur,v:+v||0,kind,label,it:x});
-  for(const x of CASH){ const L=TX(CASH_LBL[x.sub]||"")+(x.note?" · "+x.note:"");
+  for(const x of CASH){ const L=(x.sub==="adjust"&&x.mode==="count"?TX("🔢 ספירת ארנק"):TX(CASH_LBL[x.sub]||""))+(x.note?" · "+x.note:"");
     if(x.sub==="withdraw"||x.sub==="adjust"||x.sub==="reset"||x.sub==="bring"||x.sub==="gift") mv(x,x.cur,+x.amount||0,"w",L);
     if(x.sub==="exchange"){ mv(x,x.cur,-(+x.amount||0),"w",L); mv(x,x.toCur,+x.toAmount||0,"w",L); }
     /* a deposit left in cash leaves the wallet; what comes back in cash comes back into it */
@@ -3759,6 +3773,10 @@ function renderCash_(){
   const bal=cashBalances(); CASHBAL=bal;
   const fees=CASH.filter(x=>(x.sub==="withdraw"||x.sub==="exchange")&&+x.fee>0).reduce((s,x)=>s+conv(+x.fee,x.feeCur||x.cur,"ILS"),0)+CASH.reduce((s,x)=>s+conv(cardFee(x),x.cur,"ILS"),0);
   const B=$("cashBal"); B.innerHTML="";
+  /* when the wallet was last counted; after a week, a tap starts a count */
+  { const lc=lastCount(), el=$("cashCounted"); if(el){ el.hidden=!CASH.length; if(CASH.length){ const d=lc?Math.floor((Date.now()-lc)/864e5):null;
+    el.textContent= d===null ? TX("🔢 עוד לא ספרת את הארנק · לספור עכשיו") : d===0 ? TX("🔢 נספר היום ✓") : d===1 ? TX("🔢 נספר אתמול") : TX("🔢 נספר לפני ")+d+TX(" ימים")+(d>=7?TX(" · הגיע הזמן לספור"):"");
+    el.classList.toggle("due",d===null||d>=7); el.onclick=()=>{ buzz(5); startCount(); }; } } }
   const curs=Object.keys(bal).filter(c=>Math.abs(bal[c])>0.004);
   if(!CASH.length&&!cashTransfers().length){ B.innerHTML=TX('<div class="hint">עוד לא נרשמו משיכות. כשמושכים מזומן מכספומט, לוחצים "משיכה מכספומט", ומאז היתרה מתעדכנת לבד בכל תשלום במזומן.</div>'); }
   else if(!curs.length){ B.innerHTML=TX('<div class="cashline main"><b class="num">0</b><small class="hint">הארנק ריק</small></div>'); }
@@ -3786,10 +3804,10 @@ function renderCash_(){
       const right=document.createElement("div"); right.className="r"; const b=document.createElement("b"); b.className="num "+(got?"pos":"neg"); b.textContent=(got?"+":"−")+fmt(+x.amount,x.cur); right.appendChild(b);
       r.append(dot,main,right); L.appendChild(r); continue; }
     const r=document.createElement("div"); r.className="row"; r.dataset.id=x.id;
-    const dot=document.createElement("div"); dot.className="dot c2"; dot.textContent=(label[x.sub]||"·").split(" ")[0];
+    const dot=document.createElement("div"); dot.className="dot c2"; dot.textContent=(x.sub==="adjust"&&x.mode==="count"?"🔢 ":(label[x.sub]||"·")).split(" ")[0];
     const main=document.createElement("div"); main.className="main";
     const dp= x.sub==="depret" ? depOf(x) : x.sub==="refgot" ? refOf(x) : null, itm= x.sub==="deposit"&&x.item ? x : dp&&dp.item ? dp : null;
-    const t=document.createElement("div"); t.className="t"; t.textContent= itm ? (x.sub==="deposit"?(ITEM_IC[itm.item]||"📄")+" "+itemName(itm)+(itm.note?TX(" · אצל ")+itm.note:""):"✓ "+itemName(itm)+TX(" חזר")) : (label[x.sub]||"").replace(/^\S+ /,"")+(x.note?" · "+x.note:"")+(dp&&dp.note?" · "+dp.note:"");
+    const t=document.createElement("div"); t.className="t"; t.textContent= itm ? (x.sub==="deposit"?(ITEM_IC[itm.item]||"📄")+" "+itemName(itm)+(itm.note?TX(" · אצל ")+itm.note:""):"✓ "+itemName(itm)+TX(" חזר")) : (x.sub==="adjust"&&x.mode==="count"?TX("🔢 ספירת ארנק"):(label[x.sub]||"")).replace(/^\S+ /,"")+(x.note?" · "+x.note:"")+(dp&&dp.note?" · "+dp.note:"");
     const m=document.createElement("div"); m.className="m"; m.textContent=withTime(x,dayLabel(x.date)+(x.sub==="withdraw" ? TX(" · עמלות ")+(+x.fee>0?fmt(+x.fee,x.feeCur||x.cur)+TX(" כספומט + "):"")+fmt(cardFee(x),x.cur)+TX(" כרטיס (1%)") : (+x.fee>0?TX(" · עמלה ")+fmt(+x.fee,x.feeCur||x.cur)+TX(" (נרשמה כהוצאה)"):"")));
     main.append(t,m);
     const right=document.createElement("div"); right.className="r";
@@ -3803,6 +3821,7 @@ function renderCash_(){
     else if(x.sub==="deposit"||x.sub==="depret"){ const c=x.sub==="deposit"?x.cur:(dp?dp.cur:x.cur), v=(x.sub==="deposit"?-1:1)*(+x.amount||0);
       if(x.pm==="card"){ const b=document.createElement("b"); b.className="num"; b.textContent=fmt(Math.abs(v),c); right.appendChild(b); } else if(Math.abs(v)>0.004) line(v,c);
       m.textContent=withTime(x,dayLabel(x.date)+(x.pm==="card"?(x.sub==="deposit"?TX(" · 💳 בכרטיס, לא מהארנק"):TX(" · 💳 חזר לכרטיס")):(x.sub==="deposit"?TX(" · 💵 יצא מהארנק"):TX(" · 💵 חזר לארנק")))+(+x.kept>0?TX(" · ")+fmt(+x.kept,c)+TX(" לא חזרו")+(x.keptShared?TX(" (הוצאה משותפת)"):TX(" (הוצאה שלך)")):"")); }
+    else if(x.sub==="adjust"&&x.mode==="count"&&Math.abs(+x.amount||0)<0.005){ const b=document.createElement("b"); b.className="num pos"; b.textContent=TX("✓ תואם"); right.appendChild(b); }
     else line(+x.amount,x.cur);
     const rep1= x.sub==="withdraw"||x.sub==="exchange"||x.sub==="adjust"||x.sub==="gift";
     const acts=document.createElement("div"); acts.className="acts";
@@ -3825,6 +3844,9 @@ function renderCash_(){
   seg($("caMode"),[["count",TX("🔢 יש לי בארנק")],["minus",TX("➖ הורדה")],["plus",TX("➕ הוספה")]],v=>v===caMode,v=>{ caMode=v; renderCash(); });
   const c=cur.ca||S.localCur;
   $("caNow").textContent=TX("לפי האפליקציה: ")+fmt(bal[c]||0,c); caSuspects();
+  { let m=$("caMatch"); if(!m){ m=document.createElement("button"); m.type="button"; m.id="caMatch"; m.className="btn small ca-match"; $("caNow").after(m); }
+    m.hidden= caMode!=="count"; m.textContent=TX("✓ ספרתי, יש בדיוק ")+fmt(bal[c]||0,c);
+    m.onclick=()=>{ buzz(8); $("caAmt").value=group(String(Math.round((bal[c]||0)*100)/100)); $("caSave").click(); }; }
   $("caAmt").placeholder= caMode==="count" ? TX("כמה יש בארנק עכשיו") : caMode==="minus" ? TX("כמה להוריד (הוצאה שלא נרשמה)") : TX("כמה להוסיף"); requestAnimationFrame(()=>fitPh($("caAmt")));
   $("cashRText").textContent= curs.length ? TX("האיפוס מאפס את היתרה ל-0 (")+curs.map(k=>fmt(bal[k],k)).join(", ")+TX("). זה נרשם בהיסטוריה, ואפשר לבטל דרך המחיקה.") : TX("הארנק כבר על 0.");
 }
@@ -3880,6 +3902,7 @@ function caSuspects(){
 }
 /* repeat a wallet entry for today (another withdrawal of the same amount, the same exchange…) */
 async function againCash(x){
+  if(x.sub==="adjust"&&x.mode==="count") return startCount();   /* a count is not repeated: it is counted again */
   const keep=["sub","amount","cur","fee","feeCur","toAmount","toCur","note","mode"]; const e={};
   for(const k of keep) if(x[k]!==undefined&&x[k]!==null) e[k]=x[k];
   const ok=await cashSave(e); if(ok){ buzz(10); toast(TX("🔁 נרשם שוב להיום")); }
@@ -3986,9 +4009,10 @@ $("caSave").onclick=async()=>{
   showErr("caErr"); const v=num("caAmt"); const c=cur.ca||S.localCur;
   if(!(v>=0)) return showErr("caErr",TX("צריך להזין סכום"));
   const diff= caMode==="count" ? Math.round((v-(CASHBAL[c]||0))*100)/100 : caMode==="minus" ? -v : v;
-  if(!diff){ cashForm=null; renderCash(); return toast(TX("היתרה כבר מדויקת ✓")); }
-  const ok=await cashSave({sub:"adjust",amount:diff,cur:c,note:$("caNote").value.trim(),desc:TX("עדכון ארנק")});
-  if(ok){ $("caAmt").value=""; $("caNote").value=""; cashForm=null; toast((diff<0?TX("➖ ירד "):TX("➕ נוסף "))+fmt(Math.abs(diff),c)+TX(" בארנק")); }
+  if(!diff&&caMode!=="count"){ cashForm=null; renderCash(); return toast(TX("היתרה כבר מדויקת ✓")); }
+  /* a count is kept even when it matches: it is the point the wallet is sure of, and the week starts again from it */
+  const ok=await cashSave({sub:"adjust",amount:diff,cur:c,mode:caMode,note:$("caNote").value.trim(),desc:TX("עדכון ארנק")});
+  if(ok){ $("caAmt").value=""; $("caNote").value=""; cashForm=null; toast(!diff?TX("🔢 נספר ✓ הארנק מדויק: ")+fmt(v,c):caMode==="count"?TX("🔢 נספר: ")+fmt(v,c)+TX(" · הפער (")+(diff<0?"−":"+")+fmt(Math.abs(diff),c)+TX(") נרשם"):(diff<0?TX("➖ ירד "):TX("➕ נוסף "))+fmt(Math.abs(diff),c)+TX(" בארנק")); }
 };
 $("cxSave").onclick=async()=>{
   showErr("cxErr"); const a=num("cxAmt"), b=num("cxGot"); const f=cur.cxF||S.localCur, t=cur.cxT||(S.localCur==="USD"?"ILS":"USD");
@@ -4023,6 +4047,34 @@ async function again(it,personal){
 }
 /* deleting moves an expense to the recycle bin for 30 days */
 const BIN_DAYS=30;
+/* What an entry did to my wallet, by currency. A count (or a reset) records what was really in the wallet then, as a
+   difference; so changing something from before it would move the balance again. Asked, the count is kept by moving
+   its difference the other way, and the balance stays what was counted. */
+function walletEff(it,personal){ const o={}; if(!it||it.deleted||!me) return o; const since=cashSince(); if((it.createdAt||0)<since) return o;
+  if(it.type==="cash"){ for(const m of cashMoves()) if(m.it.id===it.id) o[m.cur]=(o[m.cur]||0)+m.v; return o; }
+  if(it.pm!=="cash") return o;
+  if(personal){ if(!it._fee) o[it.cur]=-(+it.amount||0); return o; }
+  if(it.kind==="transfer"){ if(it.payer===me) o[it.cur]=-(+it.amount||0); else if(it.to===me) o[it.cur]=+it.amount||0; return o; }
+  const f=paidShare(it,me); if(f) o[it.cur]=-(+it.amount||0)*f; return o; }
+function isCount(x){ return x.sub==="reset"||(x.sub==="adjust"&&(!x.mode||x.mode==="count")); }
+async function keepCount(before,after,personal){
+  if(!me||!(acct&&acctFor===me)||!before) return; const a=walletEff(before,personal), b=walletEff(after,personal), t=before.createdAt||0;
+  for(const c of new Set([...Object.keys(a),...Object.keys(b)])){ const d=Math.round(((b[c]||0)-(a[c]||0))*100)/100; if(Math.abs(d)<0.01) continue;
+    const cnt=CASH.filter(x=>isCount(x)&&x.cur===c&&(x.createdAt||0)>t&&x.id!==before.id).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0))[0]; if(!cnt) continue;
+    const yes=await askKeepCount(cnt,d,c); if(!yes) continue;
+    const k=await loadAcct(); if(!k) return; const {id,...r}=cnt; const fixed={...r,amount:Math.round(((+r.amount||0)-d)*100)/100};
+    const ok=await run(async()=>EXP().doc(id).set(await encFor(k,fixed)));
+    if(ok){ Object.assign(cnt,fixed); toast(TX("🔢 הספירה נשמרה: בארנק נשאר ")+fmt(cashBalances()[c]||0,c)); setTimeout(()=>refreshPersonal(),300); } } }
+function askKeepCount(cnt,d,c){ return new Promise(res=>{
+  const o=document.createElement("div"); o.className="hist-bg"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("ספירת הארנק"));
+  const box=document.createElement("div"); box.className="hist keepcnt"; o.appendChild(box); let done=false; const end=v=>{ if(done) return; done=true; o.remove(); res(v); };
+  o.addEventListener("click",e=>{ if(e.target===o) end(false); });
+  const h=document.createElement("div"); h.className="hist-h"; const t=document.createElement("b"); t.textContent=TX("🔢 זה היה לפני שספרת את הארנק"); h.appendChild(t); box.appendChild(h);
+  const p=document.createElement("p"); p.className="here-now"; p.textContent=(cnt.date===todayStr()?TX("היום"):TX("ב")+dayLabel(cnt.date))+TX(" ספרת את הארנק. השינוי הזה ")+(d<0?TX("מוריד "):TX("מוסיף "))+fmt(Math.abs(d),c)+TX(" ממה שהיה לפני הספירה. מה שספרת אז היה נכון?"); box.appendChild(p);
+  const row=document.createElement("div"); row.className="actions";
+  const y=document.createElement("button"); y.type="button"; y.className="btn primary small"; y.id="kcYes"; y.textContent=TX("כן, היתרה נשארת כמו שספרתי"); y.onclick=()=>end(true);
+  const nb=document.createElement("button"); nb.type="button"; nb.className="btn small"; nb.id="kcNo"; nb.textContent=TX("לא, לעדכן את היתרה"); nb.onclick=()=>end(false);
+  row.append(y,nb); box.appendChild(row); document.body.appendChild(o); setTimeout(()=>y.focus(),50); }); }
 async function delItem(it,personal){
   const r0=document.querySelector('.row[data-id="'+CSS.escape(it.id)+'"]'); const row=r0&&r0.closest(".swipe")||r0;
   if(row&&!calm()){ buzz(12);
@@ -4031,7 +4083,9 @@ async function delItem(it,personal){
       row.style.overflow="hidden"; await M.animate(row,[{height:h+"px",opacity:0},{height:"0px",opacity:0,marginTop:"-7px"}],{spring:"smooth",keep:true}); }
     else { row.classList.add("leave"); await new Promise(r=>setTimeout(r,240)); } }
   SEEN.delete(it.id);
+  const full= personal ? (P.find(x=>x.id===it.id)||CASH.find(x=>x.id===it.id)) : S.items.find(x=>x.id===it.id);
   const ok=await run(()=>EXP().doc(it.id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null}));
+  if(ok&&full&&!(full.type==="cash"&&isCount(full))) setTimeout(()=>keepCount(full,null,personal),1200);
   if(ok) toast(TX("🗑 הועבר לסל המחזור: ")+(it.kind==="transfer"?TX("העברה"):(it.desc||TX("הוצאה"))),"ביטול",()=>restoreItem(it.id));
 }
 async function restoreItem(id){ const k=await run(()=>EXP().doc(id).update({deleted:false,deletedAt:null,deletedBy:null})); if(k) toast(TX("שוחזר ✓")); }
@@ -4118,18 +4172,19 @@ $("ntfyOffBtn").onclick=async()=>{
 /* ---- export a backup for Excel ---- */
 $("exportBtn").onclick=async()=>{
   const esc=v=>{ let s=String(v==null?"":v); if(typeof v!=="number"&&/^[=+\-@\t\r]/.test(s)) s="'"+s; return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
-  const head=[TX("סוג"),TX("תאריך"),TX("שעה"),TX("שם"),TX("קטגוריה"),TX("סכום"),TX("מטבע"),TX("בשקלים"),TX("מי שילם"),TX("בין מי"),TX("מדינה")];
+  const head=[TX("סוג"),TX("תאריך"),TX("שעה"),TX("שם"),TX("קטגוריה"),TX("סכום"),TX("מטבע"),TX("בשקלים"),TX("מי שילם"),TX("בין מי"),TX("איך שולם"),TX("החלק שלי"),TX("החלק שלי בשקלים"),TX("עיר"),TX("מדינה")];
   const rows=[head];
-  const line=(type,it,payer,among)=>rows.push([type,it.date,timeOf(it),it.kind==="transfer"?TX("העברה ל")+nm(it.to):(it.desc||""),it.kind==="transfer"?"":catName(catKey(it)),it.amount,it.cur,Math.round(conv(+it.amount||0,it.cur,"ILS")*100)/100,payer,among,locName(locOf(it))]);
-  for(const it of [...S.items].sort((x,y)=>(x.date||"").localeCompare(y.date||""))) line(it.kind==="transfer"?TX("העברה"):TX("משותף"),it,payName(it),it.kind==="transfer"?"":splitText(it));
-  if(me&&acct&&acctFor===me) for(const it of [...P].sort((x,y)=>(x.date||"").localeCompare(y.date||""))) line(TX("אישי של ")+nm(me),it,nm(me),"");
+  const PMW={cash:TX("מזומן"),card:TX("כרטיס"),bank:TX("בנק"),fee:TX("עמלה")}, pmOf=it=>it.via==="bit"?TX("ביט"):(PMW[it.pm]||""), r2=v=>Math.round(v*100)/100;
+  const line=(type,it,payer,among,part)=>rows.push([type,it.date,timeOf(it),it.kind==="transfer"?TX("העברה ל")+nm(it.to):(it.desc||""),it.kind==="transfer"?"":catName(catKey(it)),it.amount,it.cur,r2(conv(+it.amount||0,it.cur,"ILS")),payer,among,pmOf(it),part==null?"":r2(part),part==null?"":r2(conv(part,it.cur,"ILS")),it.kind==="transfer"?"":(it.town||townOf(it)||""),locName(locOf(it))]);
+  for(const it of [...S.items].sort((x,y)=>(x.date||"").localeCompare(y.date||""))) line(it.kind==="transfer"?TX("העברה"):TX("משותף"),it,payName(it),it.kind==="transfer"?"":splitText(it),it.kind==="transfer"||!me?null:(+it.amount||0)*(sharesOf(it)[me]||0));
+  if(me&&acct&&acctFor===me) for(const it of [...P].sort((x,y)=>(x.date||"").localeCompare(y.date||""))) line(TX("אישי של ")+nm(me),it,nm(me),"",+it.amount||0);
   if(me&&acct&&acctFor===me){
     const lab={withdraw:TX("משיכה מכספומט"),adjust:TX("עדכון ידני"),reset:TX("איפוס ארנק"),exchange:TX("החלפת מטבע"),bring:TX("מזומן מהבית"),gift:TX("התקבל במזומן")};
     for(const x of [...CASH].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0))){
-      rows.push([TX("ארנק של ")+nm(me),x.date||"",timeOf(x),(lab[x.sub]||TX("ארנק"))+(x.note?" · "+x.note:""),"",x.amount,x.cur,Math.round(conv(+x.amount||0,x.cur,"ILS")*100)/100,"","",locName(locOf(x))]);
-      if(x.sub==="exchange") rows.push([TX("ארנק של ")+nm(me),x.date||"",timeOf(x),TX("התקבל בהחלפה"),"",x.toAmount,x.toCur,Math.round(conv(+x.toAmount||0,x.toCur,"ILS")*100)/100,"","",locName(locOf(x))]); }
-    if(BUDGET) rows.push([TX("תקציב"),new Date(BUDGET.createdAt||Date.now()).toISOString().slice(0,10),"",TX("תקציב התחלתי")+(BUDGET.adj?TX(" (עדכון לפי הבנק: ")+fmt(BUDGET.adjTo||0,BUDGET.cur)+")":""),"",BUDGET.amount,BUDGET.cur,Math.round(conv(+BUDGET.amount,BUDGET.cur,"ILS")*100)/100,"","",""]);
-    for(const x of INCOME) rows.push([TX("תקציב"),x.date||"","",TX("כסף שנכנס · ")+(x.note||""),"",x.amount,x.cur,Math.round(conv(+x.amount,x.cur,"ILS")*100)/100,"","",""]);
+      rows.push([TX("ארנק של ")+nm(me),x.date||"",timeOf(x),(x.sub==="adjust"&&x.mode==="count"?TX("ספירת ארנק"):(lab[x.sub]||TX("ארנק")))+(x.note?" · "+x.note:""),"",x.amount,x.cur,Math.round(conv(+x.amount||0,x.cur,"ILS")*100)/100,"","","","","","",locName(locOf(x))]);
+      if(x.sub==="exchange") rows.push([TX("ארנק של ")+nm(me),x.date||"",timeOf(x),TX("התקבל בהחלפה"),"",x.toAmount,x.toCur,Math.round(conv(+x.toAmount||0,x.toCur,"ILS")*100)/100,"","","","","","",locName(locOf(x))]); }
+    if(BUDGET) rows.push([TX("תקציב"),new Date(BUDGET.createdAt||Date.now()).toISOString().slice(0,10),"",TX("תקציב התחלתי")+(BUDGET.adj?TX(" (עדכון לפי הבנק: ")+fmt(BUDGET.adjTo||0,BUDGET.cur)+")":""),"",BUDGET.amount,BUDGET.cur,Math.round(conv(+BUDGET.amount,BUDGET.cur,"ILS")*100)/100,"","","","","","",""]);
+    for(const x of INCOME) rows.push([TX("תקציב"),x.date||"","",TX("כסף שנכנס · ")+(x.note||""),"",x.amount,x.cur,Math.round(conv(+x.amount,x.cur,"ILS")*100)/100,"","","","","","",""]);
   }
   const csv="\ufeff"+rows.map(r=>r.map(esc).join(",")).join("\r\n");
   const name=(S.trip||"trip").replace(/[^\w\u0590-\u05FF]+/g,"-").replace(/^-|-$/g,"")+"-"+todayStr()+".csv";
@@ -4150,7 +4205,7 @@ function renderTrips(){
     const r=document.createElement("div"); r.className="triprow"+(t.id===curTrip?" on":"");
     const info=document.createElement("div"); info.className="bininfo";
     const b=document.createElement("b"); b.textContent=(CTRY[t.localCur]||"🧳").split(" ")[0]+" "+(t.name||TX("טיול"));
-    const s=document.createElement("small"); s.className="hint"; s.textContent=(t.startDate?TX("מ-")+t.startDate.split("-").reverse().join(".")+" · ":"")+n+TX(" הוצאות")+(t.id===act?TX(" · הטיול הנוכחי"):TX(" · בארכיון"));
+    const s=document.createElement("small"); s.className="hint"; s.textContent=(t.startDate?TX("מ-")+t.startDate.split("-").reverse().join(".")+" · ":"")+nExp(n)+(t.id===act?TX(" · הטיול הנוכחי"):TX(" · בארכיון"));
     info.append(b,s); r.appendChild(info);
     if(t.id===curTrip){ const on=document.createElement("span"); on.className="chip dark"; on.textContent=TX("פתוח"); r.appendChild(on); }
     else { const o=document.createElement("button"); o.type="button"; o.className="btn small"; o.textContent=TX("פתיחה"); o.onclick=()=>{ closeSheet("setSheet"); switchTrip(t.id); }; r.appendChild(o); }

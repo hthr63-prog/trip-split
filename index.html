@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261217080858"></script>
+<script src="theme.js?v=20261217083102"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -752,7 +752,13 @@ html[dir=ltr] body{direction:ltr}html[dir=ltr] .rc-pbars{direction:ltr}html[dir=
 .row:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 /* balance: breakdown folded */
 .bd-toggle{font:inherit;background:none;border:0;color:inherit;opacity:.85;font-size:.85rem;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.breakdown:not(.open) .num{display:none}.paidby{display:grid;gap:8px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));border:1px solid var(--line)}.paidby .pb-row{display:flex;align-items:center;gap:10px;font-weight:600}.paidby .pb-row span{flex:1;min-width:0}.paidby .pb-row input{width:9.5em;max-width:55%;font:inherit;font-size:1.1rem;font-weight:700;text-align:end;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);min-height:44px}.paidby .pb-note{font-size:.86rem;color:var(--muted)}.paidby .pb-note.bad{color:var(--bad,#C2410C);font-weight:600}.ca-sus{display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));border:1px solid var(--line)}.ca-sus .ca-gap{font-weight:700}.ca-sus .ca-s{all:unset;box-sizing:border-box;display:grid;gap:2px;padding:8px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--line);cursor:pointer;min-height:44px}.ca-sus div.ca-s{cursor:default}.ca-sus .ca-s.exact{border-color:var(--brand);border-width:2px}.ca-sus .ca-s small,.ca-sus .ca-tip{color:var(--muted);font-size:.82rem}
+.breakdown:not(.open) .num{display:none}.paidby{display:grid;gap:8px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));border:1px solid var(--line)}.paidby .pb-row{display:flex;align-items:center;gap:10px;font-weight:600}.paidby .pb-row span{flex:1;min-width:0}.paidby .pb-row input{width:9.5em;max-width:55%;font:inherit;font-size:1.1rem;font-weight:700;text-align:end;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);min-height:44px}.paidby .pb-note{font-size:.86rem;color:var(--muted)}.paidby .pb-note.bad{color:var(--bad,#C2410C);font-weight:600}.pfee-sum{font-size:.82rem;color:var(--muted);padding:8px 12px;border-radius:12px;background:var(--surface-2,rgba(127,127,127,.08));margin-bottom:4px}
+.cash-counted{all:unset;box-sizing:border-box;display:block;margin-top:6px;font-size:.84rem;color:var(--muted);cursor:pointer;min-height:32px;padding:6px 0}
+.cash-counted.due{color:#B45309;font-weight:700}
+[data-theme=dark] .cash-counted.due{color:#FBBF24}
+.ca-match{justify-self:start;margin-top:2px}
+.keepcnt .actions{flex-wrap:wrap}
+.ca-sus{display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--surface-2,rgba(127,127,127,.08));border:1px solid var(--line)}.ca-sus .ca-gap{font-weight:700}.ca-sus .ca-s{all:unset;box-sizing:border-box;display:grid;gap:2px;padding:8px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--line);cursor:pointer;min-height:44px}.ca-sus div.ca-s{cursor:default}.ca-sus .ca-s.exact{border-color:var(--brand);border-width:2px}.ca-sus .ca-s small,.ca-sus .ca-tip{color:var(--muted);font-size:.82rem}
 .cash-all{margin-top:4px;border-top:1px dashed var(--line);padding-top:8px}
 .cash-all summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .cash-all .ca-day{font-weight:700;font-size:.86rem;margin-top:6px}
@@ -1600,6 +1606,7 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
       <section class="card" id="cashCard">
         <div class="card-head"><h2>💵 ארנק מזומן</h2><span class="hint" id="cashFees"></span></div>
         <div id="cashBal" class="cashbal"></div>
+        <button class="cash-counted" id="cashCounted" type="button" hidden></button>
         <div id="depList" class="dep-list" hidden></div>
         <div class="seg cashacts">
           <button id="cashBBtn" type="button">💼 מהבית</button>
@@ -1999,12 +2006,12 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261217080858">
-<script src="config.js?v=20261217080858"></script>
-<script src="i18n.js?v=20261217080858"></script>
-<script src="motion.js?v=20261217080858"></script>
-<script src="fx.js?v=20261217080858"></script>
-<script src="cinema.js?v=20261217080858"></script>
-<script src="app.js?v=20261217080858"></script>
+<meta name="app-v" content="20261217083102">
+<script src="config.js?v=20261217083102"></script>
+<script src="i18n.js?v=20261217083102"></script>
+<script src="motion.js?v=20261217083102"></script>
+<script src="fx.js?v=20261217083102"></script>
+<script src="cinema.js?v=20261217083102"></script>
+<script src="app.js?v=20261217083102"></script>
 </body>
 </html>
