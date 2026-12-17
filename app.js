@@ -2004,8 +2004,8 @@ function jarCap(){ const G=jarGeom(); return Math.floor((G.R-G.L)*(G.B-G.T)*0.8/
 function renderJar(show,spent,avg,day){
   const cv=$("sfJar"), box=$("sofar"); if(!cv) return; cv.hidden=!show; box.classList.toggle("has-jar",!!show); if(!show){ jarStop(); return; }
   if(JAR.c!==cv){ JAR.c=cv; const G=jarGeom(), dpr=Math.min(3,window.devicePixelRatio||1); cv.width=G.W*dpr; cv.height=G.H*dpr; cv.style.width=G.W+"px"; cv.style.height=G.H+"px"; cv.getContext("2d").setTransform(dpr,0,0,dpr,0,0);
-    cv.onclick=()=>{ buzz(8); jarShake(1); jarAskMotion(); };
-    jarAskMotion(true); }
+    cv.onclick=()=>{ buzz(8); jarShake(1); };
+    jarAskMotion(); }
   const cap=jarCap(), full=avg>0?avg*1.4:Math.max(spent,1)*2, n=spent>0?Math.max(1,Math.min(cap,Math.round(spent/full*cap))):0;
   JAR.state= avg>0&&spent>avg*1.4 ? "red" : avg>0&&spent>avg ? "amber" : ""; JAR.line= avg>0 ? 1/1.4 : 0; JAR.sym=(CUR[showCur]&&CUR[showCur].sym)||"";
   cv.setAttribute("aria-label",TX("צנצנת היום: ")+fmt(spent,showCur)+(avg>0?TX(" מתוך ממוצע של ")+fmt(avg,showCur)+TX(" ליום"):""));
@@ -2058,14 +2058,20 @@ function jarRun(){ if(calm()){ for(let i=0;i<120;i++) jarStep(1/60,true); jarDra
   JAR.raf=requestAnimationFrame(tick); }
 function jarStop(){ if(JAR.raf) cancelAnimationFrame(JAR.raf); JAR.raf=0; }
 function jarShake(p){ for(const c of JAR.coins){ c.vx+=(Math.random()-.5)*220*p; c.vy-=(80+Math.random()*160)*p; } jarRun(); }
-/* the phone's tilt moves the coins; a shake makes them jump. iPhone asks once, on a tap */
-/* auto: on load, quietly. Android allows it then; iPhone says no until a tap, and the tap asks again */
-function jarAskMotion(auto){ if(JAR.motion||JAR.asked) return; if(!auto) JAR.asked=true;
-  const go=()=>{ JAR.motion=true; store("trip-jar-motion","1");
-    addEventListener("deviceorientation",e=>{ if(e.gamma==null) return; const gx=Math.sin((e.gamma||0)*Math.PI/180), gy=Math.max(.18,Math.sin((e.beta||0)*Math.PI/180)), m=Math.hypot(gx,gy)||1, nx=gx/m, ny=gy/m;
-      if(Math.abs(nx-JAR.g.x)+Math.abs(ny-JAR.g.y)>.04){ JAR.g={x:nx,y:ny}; if(JAR.c&&!JAR.c.hidden) jarRun(); } });
-    let lastShake=0; addEventListener("devicemotion",e=>{ const a=e.acceleration; if(!a) return; const m=Math.hypot(a.x||0,a.y||0,a.z||0); if(m>14&&Date.now()-lastShake>350&&JAR.c&&!JAR.c.hidden){ lastShake=Date.now(); jarShake(Math.min(2,m/14)); sound("coins"); buzz(6); } }); };
-  try{ const D=window.DeviceOrientationEvent; if(D&&typeof D.requestPermission==="function"){ D.requestPermission().then(s=>{ if(s==="granted"&&!JAR.motion){ try{ const M=window.DeviceMotionEvent; if(M&&typeof M.requestPermission==="function") M.requestPermission().catch(()=>{}); }catch(e){} go(); if(!auto) toast(TX("🫙 עכשיו הטו את הטלפון, או נערו אותו")); } }).catch(()=>{}); } else if(D){ go(); } }catch(e){} }
+/* the phone's tilt moves the coins; a shake makes them jump.
+   Listening costs nothing and asks nothing: the sensor's permission is the app's own (iPhone asks once, on a tap anywhere,
+   the same one that tilts the balance card), and once it is allowed the events simply start to arrive here too. */
+function jarAskMotion(){ if(JAR.motion) return; JAR.motion=true;
+  const onScreen=()=>{ const c=JAR.c; if(!c||c.hidden||document.hidden) return false; const r=c.getBoundingClientRect(); return r.bottom>0&&r.top<innerHeight; };
+  addEventListener("deviceorientation",e=>{ if(e.gamma==null||e.beta==null) return;
+    /* where "down" is on the phone's own screen: from the two tilt angles, then turned with the screen when it is sideways */
+    const b=e.beta*Math.PI/180, g=e.gamma*Math.PI/180, sx=Math.sin(g)*Math.cos(b), sy=Math.sin(b);
+    let ang=0; try{ ang=(screen.orientation&&typeof screen.orientation.angle==="number")?screen.orientation.angle:(+window.orientation||0); }catch(x){}
+    const a=ang*Math.PI/180, X=sx*Math.cos(a)+sy*Math.sin(a), Y=-sx*Math.sin(a)+sy*Math.cos(a);
+    /* the lid stays shut: upside down, the coins only lean on the side */
+    const ny0=Math.max(.15,Y), m=Math.hypot(X,ny0)||1, nx=X/m, ny=ny0/m;
+    if(Math.abs(nx-JAR.g.x)+Math.abs(ny-JAR.g.y)>.04){ JAR.g={x:nx,y:ny}; if(onScreen()) jarRun(); } },{passive:true});
+  let lastShake=0; addEventListener("devicemotion",e=>{ const a=e.acceleration; if(!a) return; const m=Math.hypot(a.x||0,a.y||0,a.z||0); if(m>14&&Date.now()-lastShake>350&&onScreen()){ lastShake=Date.now(); jarShake(Math.min(2,m/14)); sound("coins"); buzz(6); } },{passive:true}); }
 let sfDay=null;   /* the day the "today" tab shows: null is today; an earlier day to see what it cost */
 let sfScope=(()=>{ try{ return localStorage.getItem("trip-sf")||"trip"; }catch(e){ return "trip"; } })();
 function sfDays(scope){
