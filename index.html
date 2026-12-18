@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261217092719"></script>
+<script src="theme.js?v=20261218064820"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -1207,6 +1207,10 @@ body:has(.sheet-bg:not([hidden])) .toast{bottom:auto;top:calc(env(safe-area-inse
 .dish-ex{display:flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted)}
 .dish-ex input{width:64px;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);padding:4px 8px}
 .dish-sum{font-weight:700;font-size:.9rem}
+.dish-sum.warn{color:#B45309}
+.dish-rest{padding:6px 8px;border-radius:12px;border:1.5px dashed var(--line);background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.dish-rest[hidden]{display:none}
+.dish-rest-a{width:92px;font-weight:800;font-size:.92rem;white-space:nowrap}
 .dish-close{align-self:center}
 
 /* 2. the journey globe */
@@ -2027,12 +2031,12 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261217092719">
-<script src="config.js?v=20261217092719"></script>
-<script src="i18n.js?v=20261217092719"></script>
-<script src="motion.js?v=20261217092719"></script>
-<script src="fx.js?v=20261217092719"></script>
-<script src="cinema.js?v=20261217092719"></script>
-<script src="app.js?v=20261217092719"></script>
+<meta name="app-v" content="20261218064820">
+<script src="config.js?v=20261218064820"></script>
+<script src="i18n.js?v=20261218064820"></script>
+<script src="motion.js?v=20261218064820"></script>
+<script src="fx.js?v=20261218064820"></script>
+<script src="cinema.js?v=20261218064820"></script>
+<script src="app.js?v=20261218064820"></script>
 </body>
 </html>

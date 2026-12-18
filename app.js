@@ -2402,6 +2402,8 @@ function resetForm(){ setTimeout(()=>fDateChips(),0);
   $("formTitle").textContent=TX("➕ הוצאה משותפת"); $("saveBtn").textContent=TX("הוספה"); $("cancelEdit").hidden=true; renderForm(); saveLabel();
 }
 async function save(){
+  /* the dishes are still open and filled in: "add" takes them as if "apply" was tapped */
+  { const b=$("fDish"); if(DISH&&DISH.apply&&b&&!b.hidden) DISH.apply(true); }
   showErr("fErr");
   const amount=parseFloat(String($("fAmt").value).replace(/,/g,""));
   if(!(amount>0)) return showErr("fErr",TX("צריך להזין סכום גדול מאפס"),$("fAmt"));
@@ -3460,8 +3462,21 @@ function dishOpen(){
   const sum=document.createElement("div"); sum.className="dish-sum"; 
   const calc=()=>{ const base={}; let tot=0; for(const p of ppl) base[p.id]=0;
     for(const r of DISH.rows){ const a=parseFloat(String(r.a).replace(/,/g,""))||0; if(!a) continue; tot+=a; if(r.w==="all") for(const p of ppl) base[p.id]+=a/ppl.length; else base[r.w]=(base[r.w]||0)+a; }
-    const x=1+(parseFloat(DISH.extra)||0)/100; return {tot:tot*x,each:Object.fromEntries(Object.entries(base).map(([k,v])=>[k,v*x]))}; };
-  const paint=()=>{ const c=calc(), cu=cur.fCur||S.localCur; sum.textContent= c.tot>0 ? TX("סה״כ ")+fmt(c.tot,cu)+" · "+ppl.map(p=>p.name+" "+fmt(c.each[p.id]||0,cu)).join(" · ") : TX("עוד אין מנות"); };
+    const x=1+(parseFloat(DISH.extra)||0)/100, each=Object.fromEntries(Object.entries(base).map(([k,v])=>[k,v*x])), dishes=tot*x;
+    /* the amount was typed first: what the dishes do not cover is "the rest", and goes to whoever has no dish yet (or to everyone) */
+    const T=pbNum($("fAmt").value), rest=T>0&&dishes>0 ? Math.round((T-dishes)*100)/100 : 0;
+    const bare=ppl.filter(p=>!(base[p.id]>0)).map(p=>p.id), auto= bare.length===1 ? bare[0] : "all";
+    const rw=DISH.restW||auto;
+    if(rest>0){ if(rw==="all") for(const p of ppl) each[p.id]+=rest/ppl.length; else each[rw]=(each[rw]||0)+rest; }
+    return {tot:rest>0?T:dishes,dishes,T,rest,rw,each}; };
+  const restR=document.createElement("div"); restR.className="dish-r dish-rest"; const restA=document.createElement("span"); restA.className="dish-rest-a"; const restS=document.createElement("div"); restS.className="seg dish-w"; restR.append(restA,restS);
+  const paint=()=>{ const c=calc(), cu=cur.fCur||S.localCur;
+    restR.hidden=!(c.rest>0); if(c.rest>0){ restA.textContent=TX("השאר ")+fmt(c.rest,cu);
+      seg(restS,[...ppl.map(p=>[p.id,p.name]),["all",TX("ביחד")]],v=>v===c.rw,v=>{ DISH.restW=v; buzz(5); paint(); }); }
+    sum.classList.toggle("warn",c.rest<0);
+    sum.textContent= c.rest<0 ? TX("המנות יוצאות ")+fmt(-c.rest,cu)+TX(" יותר מהסכום שנרשם (")+fmt(c.T,cu)+TX("). בהחלה הסכום יתעדכן ל-")+fmt(c.dishes,cu)
+      : c.tot>0 ? TX("סה״כ ")+fmt(c.tot,cu)+" · "+ppl.map(p=>p.name+" "+fmt(c.each[p.id]||0,cu)).join(" · ") : (c.T>0?TX("סה״כ ")+fmt(c.T,cu)+TX(" · מכניסים את המנות, והשאר משלים את עצמו"):TX("עוד אין מנות")); };
+  DISH.paint=paint;
   DISH.rows.forEach((r,i)=>{ const row=document.createElement("div"); row.className="dish-r";
     const a=document.createElement("input"); a.className="num"; a.inputMode="decimal"; a.placeholder=TX("מחיר"); a.value=r.a; a.setAttribute("aria-label",TX("מחיר מנה ")+(i+1)); a.oninput=()=>{ r.a=a.value; paint(); };
     const s=document.createElement("div"); s.className="seg dish-w"; row.append(a,s); list.appendChild(row);
@@ -3470,16 +3485,18 @@ function dishOpen(){
   const add=document.createElement("button"); add.type="button"; add.className="btn small"; add.textContent=TX("➕ עוד מנה"); add.onclick=()=>{ DISH.rows.push({a:"",w:"all"}); dishOpen(); setTimeout(()=>{ const ins=box.querySelectorAll(".dish-r input"); ins[ins.length-1]&&ins[ins.length-1].focus(); },50); };
   const ex=document.createElement("label"); ex.className="dish-ex"; ex.textContent=TX("טיפ / שירות / מס %"); const ei=document.createElement("input"); ei.className="num"; ei.inputMode="decimal"; ei.placeholder="0"; ei.value=DISH.extra; ei.oninput=()=>{ DISH.extra=ei.value; paint(); }; ex.appendChild(ei);
   const go=document.createElement("button"); go.type="button"; go.className="btn primary"; go.textContent=TX("✓ להחיל על ההוצאה");
-  go.onclick=()=>{ const c=calc(); if(!(c.tot>0)){ toast(TX("קודם מכניסים מחיר למנה")); return; }
+  go.onclick=()=>DISH.apply(false);
+  DISH.apply=quiet=>{ const c=calc(); if(!(c.tot>0)||(quiet&&!(c.dishes>0))){ if(!quiet) toast(TX("קודם מכניסים מחיר למנה")); return; }
     const ids=ppl.map(p=>p.id).filter(id=>(c.each[id]||0)>0); let pc={}, acc=0;
     ids.forEach((id,i)=>{ const v= i===ids.length-1 ? Math.round((100-acc)*100)/100 : Math.round(c.each[id]/c.tot*10000)/100; pc[id]=v; acc+=v; });
-    $("fAmt").value=String(Math.round(c.tot*100)/100); $("fAmt").dispatchEvent(new Event("input",{bubbles:true}));
+    if(!(c.rest>=0&&c.T>0)){ $("fAmt").value=String(Math.round(c.tot*100)/100); $("fAmt").dispatchEvent(new Event("input",{bubbles:true})); }
     form.among=ids; form.mode=ids.length>1?"pct":"equal"; form.pcts=pc; box.hidden=true; DISH=null; renderForm(); buzz(10); sound("coin");
     toast(TX("🧾 חולק לפי מנות: ")+ids.map(id=>nm(id)+" "+pc[id]+"%").join(" · ")); };
-  const foot=document.createElement("div"); foot.className="dish-f"; foot.append(add,ex); box.append(foot,sum,go);
+  const foot=document.createElement("div"); foot.className="dish-f"; foot.append(add,ex); list.appendChild(restR); box.append(foot,sum,go);
   const cl=document.createElement("button"); cl.type="button"; cl.className="link dish-close"; cl.textContent=TX("סגירה"); cl.onclick=()=>{ box.hidden=true; }; box.appendChild(cl);
   paint();
 }
+$("fAmt").addEventListener("input",()=>{ const b=$("fDish"); if(DISH&&DISH.paint&&b&&!b.hidden) DISH.paint(); });
 (()=>{ const m=$("fMode"); if(!m) return; const b=document.createElement("button"); b.type="button"; b.className="btn small dish-open"; b.id="fDishBtn"; b.textContent=TX("🧾 לפי מנות (מסעדה)"); b.onclick=()=>{ buzz(6); dishOpen(); }; $("fPcts").after(b); })();
 
 /* ================= the week that was: a short story on Sunday ================= */
