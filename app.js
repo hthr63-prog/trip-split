@@ -403,7 +403,7 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(!$("curSheet")
 /* ---- currency picker ---- */
 let sheetCb=null, sheetCur=null, sheetMode="cur";
 function curText(c){ const i=CUR[c]; return i? (i.sym?i.sym+" ":"")+c : c; }
-function setCurBtn(id,c){ const b=$(id); if(b) b.textContent=curText(c); }
+function setCurBtn(id,c){ const b=$(id); if(b){ b.textContent=curText(c); const inp=b.closest(".amount")&&b.closest(".amount").querySelector("input"); if(inp&&inp.__kp) inp.__kp(c); } }
 function recentCurs(){ const seen=[]; [...S.items,...P].sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).forEach(it=>{ if(it.cur&&!seen.includes(it.cur)) seen.push(it.cur); }); return seen.slice(0,5); }
 function openCurPicker(title,current,cb){
   sheetMode="cur"; sheetCb=cb; sheetCur=current; $("curSheetTitle").textContent=title; $("curSearch").value=""; $("curSearch").placeholder=TX("🔎 חיפוש: מטבע, מדינה או קוד (פסו, באלי, PHP)");
@@ -789,6 +789,7 @@ function paidByNote(){ const n=$("fPbNote"); if(!n) return; const c=cur.fCur||S.
   n.classList.toggle("bad",!!tot&&Math.abs(d)>0.01);
   n.textContent= !(tot>0) ? TX("קודם מקלידים את הסכום הכולל למעלה") : Math.abs(d)<=0.01 ? TX("✓ ביחד ")+fmt(tot,c)+TX(" · החלוקה ביניכם נשארת כמו שבחרתם למטה") : d>0 ? TX("חסרים ")+fmt(d,c)+TX(" כדי להגיע ל-")+fmt(tot,c) : TX("יותר מדי ב-")+fmt(-d,c); }
 function renderForm(){
+  laterForm();
   const ids=active().map(p=>p.id);
   if(!form.payer||(form.payer!==EACH&&form.payer!=="multi"&&!person(form.payer))||(form.payer==="multi"&&ids.length<2)) form.payer=me||ids[0];
   if(!form.among) form.among=[...ids];
@@ -1705,8 +1706,35 @@ function settleHint(fromCur,toCur){
   const n=(CTRY[toCur]||"").split(" ").slice(1).join(" ");
   return {text:"🧳 "+(n?TX("לפני שעוברים ל")+n+": ":TX("לפני שעוברים מדינה: "))+parts.join(" · "),debt:!!d};
 }
+function goSettle(){ goView&&view!=="shared"&&goView("shared"); setTimeout(()=>{ const b=document.querySelector("#debts .btn.nudge")||document.getElementById("debts"); if(b){ b.scrollIntoView({block:"center",behavior:"smooth"}); if(b.click&&b.classList.contains("btn")) setTimeout(()=>b.click(),450); } },300); }
 function settleNudge(fromCur,toCur){ const h=settleHint(fromCur,toCur); if(!h) return;
-  setTimeout(()=>toast(h.text,h.debt?TX("לסגירה"):null,h.debt?()=>{ goView&&view!=="shared"&&goView("shared"); setTimeout(()=>{ const b=document.querySelector("#debts .btn.nudge")||document.getElementById("debts"); if(b){ b.scrollIntoView({block:"center",behavior:"smooth"}); if(b.click&&b.classList.contains("btn")) setTimeout(()=>b.click(),450); } },300); }:null,12000),700); }
+  setTimeout(()=>toast(h.text,h.debt?TX("לסגירה"):null,h.debt?goSettle:null,12000),700); }
+/* moving to another country: one small screen with what is left of the old one (cash, an open balance),
+   then the stamp; what was picked here (an exchange, closing the balance) opens right after the stamp */
+let afterStamp=null;
+function crossTo(c){
+  if(!CUR[c]||c===S.localCur) return;
+  const from=S.localCur; let cash=0; try{ if(CASH.length) cash=+(cashBalances()[from]||0); }catch(e){}
+  let debt=null; try{ const d=me?compute().debts.find(x=>x.from===me||x.to===me):null; if(d&&d.amt>conv(5,"ILS",showCur)) debt=d; }catch(e){}
+  const go=then=>{ changeCountry(c,true); if(then){ afterStamp=then; setTimeout(()=>{ if(afterStamp&&!document.querySelector(".pass-cer")){ const f=afterStamp; afterStamp=null; f(); } },1400); } };
+  if(!(cash>0.5)&&!debt){ go(); return; }
+  const o=document.createElement("div"); o.className="hist-bg"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("מעבר גבול"));
+  const box=document.createElement("div"); box.className="hist border-x"; o.appendChild(box); const close=()=>o.remove();
+  o.addEventListener("click",e=>{ if(e.target===o) close(); });
+  const h=document.createElement("div"); h.className="hist-h"; const t=document.createElement("b"); t.textContent=TX("🛂 עוברים ל")+PL(ctryName(c))+" "+ctryFlag(c); h.appendChild(t); box.appendChild(h);
+  const line=txt=>{ const p=document.createElement("p"); p.className="bx-l"; p.textContent=txt; box.appendChild(p); };
+  if(cash>0.5) line(TX("💵 נשארו לך ")+fmt(cash,from)+TX(" במזומן"));
+  if(debt) line("⚖️ "+(debt.to===me ? nm(debt.from)+" "+g.owes(debt.from)+TX(" לך ")+fmt(debt.amt,showCur) : g.you(me)+" "+g.owes(me)+TX(" ל")+nm(debt.to)+" "+fmt(debt.amt,showCur)));
+  const row=document.createElement("div"); row.className="actions";
+  const btn=(txt,cls,id,fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="btn small "+cls; b.id=id; b.textContent=txt; b.onclick=()=>{ buzz(6); close(); fn(); }; row.appendChild(b); return b; };
+  let first=null;
+  if(cash>0.5) first=btn(TX("💱 להחליף אותו ל")+(CUR[c].name||c),"primary","bxSwap",()=>go(()=>{ cur.cxF=from; cur.cxT=c; openAdd("shared"); sheetExchange(true);
+    setTimeout(()=>{ const a=$("cxAmt"); if(a&&!a.value){ a.value=group(String(Math.round(cash*100)/100)); a.dispatchEvent(new Event("input",{bubbles:true})); } },160); }));
+  if(debt){ const b=btn(TX("⚖️ לסגור חשבון"),first?"":"primary","bxSettle",()=>go(goSettle)); first=first||b; }
+  btn(cash>0.5?TX("✓ להשאיר ולעבור"):TX("✓ לעבור"),"","bxGo",()=>go());
+  box.appendChild(row);
+  const cl=document.createElement("button"); cl.type="button"; cl.className="link bx-cancel"; cl.id="bxCancel"; cl.textContent=TX("ביטול, נשארים ב")+PL(ctryName(from)); cl.onclick=close; box.appendChild(cl);
+  document.body.appendChild(o); setTimeout(()=>first&&first.focus(),50); }
 function visaNudge(){ if(!loaded||S.home) return; const c=S.localCur, i=visaInfo(c); if(!i||!i.days||i.left>7) return; const k="trip-visa-"+c+"-"+todayStr(); if(load(k)) return; store(k,"1");
   const n=(CTRY[c]||"").split(" ").slice(1).join(" "), [y,m,d]=i.last.split("-");
   setTimeout(()=>toast(i.left<0?TX("⛔ חרגתם מהוויזה ב")+n+TX(" ב-")+(-i.left)+TX(" ימים"):TX("🛂 עוד ")+i.left+TX(" ימים לוויזה ב")+n+TX(" · יום אחרון ")+(+d)+"."+(+m),TX("פרטים"),()=>openVisa(c),9000),2500);
@@ -1730,7 +1758,7 @@ function renderHero(){
   /* the visa: days left in this country (tap to set) */
   if(!S.home&&CTRY[S.localCur]){ const vc=visaChip(S.localCur); if(vc){ const el=document.createElement("button"); el.type="button"; el.className="hero-visa"+(vc[1]?" hot":""); el.textContent=vc[0]; el.onclick=()=>{ buzz(5); openVisa(S.localCur); }; C.appendChild(el); } }
   $("heroChips").hidden=!$("heroChips").childElementCount;
-  visaNudge(); cashNudge(); leaveAsk();
+  visaNudge(); cashNudge(); leaveAsk(); laterNudge();
   renderPassport();
 }
 /* leaving a country within two days (the visa's last day, or the day you set to leave in the route):
@@ -1871,7 +1899,7 @@ function stampCeremony(){
   const b=document.createElement("b"); b.textContent=TX("ברוכים הבאים ל")+PL(ctryName(c))+" "+ctryFlag(c);
   const s=document.createElement("small"); s.textContent=TX("כניסה · ")+stampDate(d.cur.from)+" · "+(n<=1?TX("המדינה הראשונה בטיול"):TX("המדינה ה-")+n+TX(" בטיול")); t.append(b,s); card.appendChild(t);
   const ink=document.createElement("canvas"); ink.className="pc-ink"; o.append(ink,card); document.body.appendChild(o);
-  let gone=false; const end=()=>{ if(gone) return; gone=true; o.classList.add("out"); setTimeout(()=>{ o.remove(); stampSlam(false,true); },480); };
+  let gone=false; const end=()=>{ if(gone) return; gone=true; o.classList.add("out"); setTimeout(()=>{ o.remove(); stampSlam(false,true); if(afterStamp){ const f=afterStamp; afterStamp=null; setTimeout(f,350); } },480); };
   o.addEventListener("click",end); setTimeout(end,3600);
   requestAnimationFrame(()=>requestAnimationFrame(()=>o.classList.add("in")));
   setTimeout(()=>{ const g=card.querySelector(".cur"); if(g) g.classList.add("slam"); },480);
@@ -1977,7 +2005,7 @@ async function setHereManual(city,ctry){
   HERE={lat,lng,at:Date.now(),manual:true,name:city,ctry}; store("trip-here",JSON.stringify(HERE));
   closeSheet("hereSheet"); renderHero(); if(window.FX) FX.autoTheme();
   await recordTown({name:city,lat,lng},true);
-  if(ctry!==S.localCur&&canWrite&&!S.home&&CUR[ctry]) toast("📍 "+city+TX(" · אם עברתם מדינה, מחליפים מטבע בלחיצה על ")+((CTRY[S.localCur]||"").split(" ")[0]||TX("הדגל")));
+  if(ctry!==S.localCur&&canWrite&&!S.home&&CUR[ctry]&&CTRY[ctry]){ toast(TX("📍 עכשיו ב")+city); setTimeout(()=>crossTo(ctry),500); }
   else toast(TX("📍 עכשיו ב")+city);
 }
 $("heroHere").onclick=()=>{ buzz(5); fillHere(); openSheet("hereSheet"); };
@@ -2271,9 +2299,11 @@ function renderAll(){
   renderHeader();
   if(view==="stats"){ renderStats(); }
   else if(view==="personal"&&me){ renderPersonal(); }
-  else { renderTicket(); renderConv(); renderForm(); renderLedger(); }
+  else { renderTicket(); renderConv(); renderForm(); renderLedger(); renderLater(); }
   /* shared screen: the balance ("who owes whom") comes first, right under the trip card, and the spending summary after it */
-  { const t=$("ticket"), sf=$("sofar"); if(view==="shared"&&!sf.hidden){ if(t.nextElementSibling!==sf) sf.before(t); } else if(t.parentNode!==$("viewShared")) $("viewShared").prepend(t); }
+  { const t=$("ticket"), sf=$("sofar"), lb=$("laterBox"); if(view==="shared"&&!sf.hidden){ if(lb){ if(t.nextElementSibling!==lb||lb.nextElementSibling!==sf){ sf.before(t); t.after(lb); } } else if(t.nextElementSibling!==sf) sf.before(t); } else if(t.parentNode!==$("viewShared")) $("viewShared").prepend(t);
+    /* what is still to pay sits right under the balance */
+    if(lb&&t.parentNode===$("viewShared")&&t.nextElementSibling!==lb) t.after(lb); }
   $("form").hidden=!canWrite || !$("addSlot").contains($("form"));
   /* the big "new expense" card only until the first expense: after that the + in the bar does the same */
   $("addCtaBtn").hidden=!canWrite || !loaded || S.items.some(it=>it.kind!=="transfer");
@@ -2323,11 +2353,11 @@ const metaRef=()=>spaceRef().collection("trip").doc("meta");
 const keyHash=()=>SPACE?"#k="+SPACE:"";
 
 /* ---- the preferred (local) currency ---- */
-$("localBtn").onclick=()=>S.home ? openCurPicker(TX("לאן טסים? ✈️"),S.dest,c=>{ S.dest=c; patchTrip(curTrip,{localCur:c}); renderAll(); toast(TX("✈️ מיום הטיסה המטבע יתחלף ל")+CUR[c].name); }) : openCurPicker(TX("באיזו מדינה אתם עכשיו? 🌏"),S.localCur,changeCountry);
+$("localBtn").onclick=()=>S.home ? openCurPicker(TX("לאן טסים? ✈️"),S.dest,c=>{ S.dest=c; patchTrip(curTrip,{localCur:c}); renderAll(); toast(TX("✈️ מיום הטיסה המטבע יתחלף ל")+CUR[c].name); }) : openCurPicker(TX("באיזו מדינה אתם עכשיו? 🌏"),S.localCur,c=>setTimeout(()=>crossTo(c),280));
 
-function changeCountry(c){
+function changeCountry(c,quiet){
   if(!CUR[c]||c===S.localCur) return;
-  const fromCur=S.localCur; settleNudge(fromCur,c);
+  const fromCur=S.localCur; if(!quiet) settleNudge(fromCur,c);
   S.localCur=c; if(!editingId) cur.fCur=c; if(!pEditingId) cur.pCur=c; cur.cFrom=c; renderAll();
   patchTrip(curTrip,{localCur:c});
 }
@@ -2337,7 +2367,7 @@ function borderCheck(data){
   if(!data||S.home||!loaded) return; const c=data.loc&&CTRY[data.loc]?data.loc:data.cur;
   if(!CTRY[c]||BORDER_SKIP.includes(c)||c===S.localCur||(data.date||todayStr())!==todayStr()) return;
   const k="trip-border-"+c+"-"+todayStr(); if(load(k)) return; store(k,"1");
-  setTimeout(()=>{ if(sheetOpen()) return; toast(TX("🛂 עברתם ל")+PL(ctryName(c))+"? "+ctryFlag(c),TX("כן, להטביע"),()=>{ changeCountry(c);
+  setTimeout(()=>{ if(sheetOpen()) return; toast(TX("🛂 עברתם ל")+PL(ctryName(c))+"? "+ctryFlag(c),TX("כן, להטביע"),()=>{ crossTo(c);
     /* the stamp is down: now the town, so the route (and the passport's towns) know where you are */
     setTimeout(()=>{ if(!sheetOpen()) toast(TX("📍 להוסיף עיר למסלול?"),TX("איפה אנחנו?"),()=>$("heroHere").click(),8000); },13500); },12000); },6400);
 }
@@ -2398,10 +2428,11 @@ function startEdit(it){
   if(!$("addSlot").contains($("form"))) openAdd("shared"); else $("form").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function resetForm(){ setTimeout(()=>fDateChips(),0);
-  editingId=null; form.cat=null; form.catSet=false; $("fDesc").value=""; $("fCatLabel").value=""; $("fAmt").value=""; form.mode="equal"; form.pcts={}; form.among=null; if(me) form.payer=me; form.paidBy={}; form.pm="cash"; cur.fCur=S.localCur; form.loc=null; form.town=null; form.spread=null;
+  editingId=null; form.later=false; form.laterId=null; form.cat=null; form.catSet=false; $("fDesc").value=""; $("fCatLabel").value=""; $("fAmt").value=""; form.mode="equal"; form.pcts={}; form.among=null; if(me) form.payer=me; form.paidBy={}; form.pm="cash"; cur.fCur=S.localCur; form.loc=null; form.town=null; form.spread=null;
   $("formTitle").textContent=TX("➕ הוצאה משותפת"); $("saveBtn").textContent=TX("הוספה"); $("cancelEdit").hidden=true; renderForm(); saveLabel();
 }
 async function save(){
+  if(form.later&&!editingId&&!form.laterId) return saveLater();
   /* the dishes are still open and filled in: "add" takes them as if "apply" was tapped */
   { const b=$("fDish"); if(DISH&&DISH.apply&&b&&!b.hidden) DISH.apply(true); }
   showErr("fErr");
@@ -2416,7 +2447,7 @@ async function save(){
     if(Math.abs(sum-amount)>0.01) return showErr("fErr",TX("מה שכל אחד שילם צריך להסתכם ל-")+fmt(amount,cur.fCur)+TX(" (כרגע ")+fmt(sum,cur.fCur)+")",$("fPaidBy"));
     if(ks.length===1) payer=ks[0]; else { paidBy={}; for(const k of ks) paidBy[k]=Math.round(+form.paidBy[k]*100)/100; payer=[...ks].sort((a,b)=>paidBy[b]-paidBy[a])[0]; } }
   const data={rIls:(editingId&&editOrig&&editOrig.cur===cur.fCur&&editOrig.rIls>0)?editOrig.rIls:rateNow(cur.fCur),kind:"expense",desc:$("fDesc").value.trim(),amount,cur:cur.fCur,payer,paidBy,among:pcts?null:[...form.among],pcts,cat:form.cat||"other",catLabel:form.cat==="other"?$("fCatLabel").value.trim():"",loc:form.loc||defLoc(),pm:form.pm||"cash",date:$("fDate").value||todayStr(),...((form.town||editingId)?{town:form.town||null}:{}),...((form.spread||editingId)?{spread:form.spread||null}:{})};
-  const id=editingId||uid("e");
+  const id=editingId||uid("e"), laterId=form.laterId;
   let patch=data;
   /* an empty text and a missing one are the same: no change */
   if(editingId&&editOrig){ patch={}; const z=v=>v===""||v===undefined?null:v; for(const k of Object.keys(data)){ if(JSON.stringify(z(data[k]))!==JSON.stringify(z(editOrig[k]))) patch[k]=data[k]; } }
@@ -2435,6 +2466,7 @@ async function save(){
   if(ok&&undoOld) toast(TX("✏️ השינויים נשמרו"),"ביטול",()=>restoreVersion(id,false,undoOld),10000);
   if(ok&&editingId&&editOrig){ const b4={...editOrig}, af={...editOrig,...patch}; setTimeout(()=>keepCount(b4,af,false),900); }
   if(ok&&!editingId) borderCheck(data);
+  if(ok&&!editingId&&laterId) dropLater(laterId,true);
   if(ok){ done($("saveBtn")); setTimeout(checkStreak,400); }
   if(ok){ const keep=$("fDate").value; resetForm(); $("fDate").value=keep; if(!$("addSheet").hidden) closeSheet("addSheet"); }
 }
@@ -3278,19 +3310,27 @@ function keypad(inputId,curOf,nextId){
     b.addEventListener("touchcancel",()=>{ t=null; b.classList.remove("down"); });
     b.addEventListener("mousedown",e=>e.preventDefault());
     b.addEventListener("click",fn);   /* mouse, keyboard, assistive tech */ };
-  for(const k of keys){ const b=document.createElement("button"); b.type="button"; b.className="kp-k"+(k==="⌫"?" kp-del":""); b.textContent=k; if(k==="⌫") b.setAttribute("aria-label",TX("מחיקה"));
+  let dot=null;
+  for(const k of keys){ const b=document.createElement("button"); b.type="button"; b.className="kp-k"+(k==="⌫"?" kp-del":""); b.textContent=k; if(k==="⌫") b.setAttribute("aria-label",TX("מחיקה")); if(k===".") dot=b;
     tap(b,()=>{ buzz(5); let r=raw();
-      if(k==="⌫") r=r.slice(0,-1); else if(k==="."){ if(!r.includes(".")) r=(r||"0")+"."; } else { if(r==="0") r=""; if(/\.\d\d$/.test(r)) return; if(r.replace(".","").length>=9) return; r+=k; }
+      if(k==="⌫") r=r.slice(0,-1);
+      else if(k==="."&&b.dataset.k==="000"){ if(!r||r==="0"||r.includes(".")||r.length+3>9) return; r+="000"; }
+      else if(k==="."){ if(!r.includes(".")) r=(r||"0")+"."; } else { if(r==="0") r=""; if(/\.\d\d$/.test(r)) return; if(r.replace(".","").length>=9) return; r+=k; }
       set(r); });
     grid.appendChild(b); }
+  /* kip, dong, rupiah: amounts in the thousands and no cents, so the "." key becomes "000" */
+  const paintDot=()=>{ if(!dot) return; let big=false; try{ big=conv(1,"ILS",curOf())>=100; }catch(e){} dot.dataset.k=big?"000":"."; dot.textContent=big?"000":"."; dot.classList.toggle("kp-000",big); dot.setAttribute("aria-label",big?TX("שלושה אפסים"):TX("נקודה")); };
   const paintQuick=()=>{ quick.innerHTML=""; const c=curOf();
     for(const ils of [10,30,100]){ const v=niceAmt(conv(ils,"ILS",c)); const b=document.createElement("button"); b.type="button"; b.className="kp-q"; b.dir="ltr"; b.textContent="+"+fmt(v,c);
       tap(b,()=>{ buzz(6); const n=(parseFloat(raw())||0)+v; set(String(Math.round(n*100)/100)); if(window.Motion) Motion.pop(inp); }); quick.appendChild(b); }
+    paintDot();
     const nx=document.createElement("button"); nx.type="button"; nx.className="kp-next"; nx.textContent=TX("שם ←"); nx.onclick=()=>{ buzz(5); box.hidden=true; try{ $(nextId).focus(); }catch(e){} }; quick.appendChild(nx); };
   inp.closest(".amount").after(box);
   /* the keys open when the amount is touched and close only when another field is touched (or "שם ←");
      they never follow focus, which the phone moves around on its own */
   const show=()=>{ if(box.hidden){ paintQuick(); box.hidden=false; } };
+  /* the currency changed while the keys are open: the quick amounts and the "000" key follow it */
+  let lastC=null; inp.__kp=c=>{ if(c===lastC) return; lastC=c; if(!box.hidden) paintQuick(); };
   inp.addEventListener("focus",show); inp.addEventListener("click",show); inp.addEventListener("touchstart",show,{passive:true});
   document.addEventListener("pointerdown",e=>{ if(box.hidden) return; const t=e.target; if(t===inp||box.contains(t)) return; if(t.closest&&t.closest("input,textarea,select,.mic")) box.hidden=true; },{capture:true,passive:true});
 }
@@ -3451,6 +3491,49 @@ function micFor(kind){
 }
 micFor("shared"); micFor("me");
 
+
+/* ================= paying later: a hotel paid at check-out, a tour paid on the day =================
+   Not an expense yet (not in the balance, the totals or the daily average): a short list both phones share,
+   with a reminder on the day. "Paid" opens the add form filled in, and saving it takes it off the list. */
+function laterList(){ const T=tripById(curTrip); return ((T&&T.later)||[]).slice().sort((a,b)=>a.due.localeCompare(b.due)); }
+function laterDue(){ const v=$("fLaterDate")&&$("fLaterDate").value; return v&&v>=todayStr() ? v : dPlus(todayStr(),1); }
+function laterForm(){ const B=$("fLaterBox"); if(!B) return; const show=canWrite&&!editingId&&!form.laterId&&!S.home; B.hidden=!show; if(!show){ form.later=false; }
+  $("fLaterBtn").setAttribute("aria-pressed",String(!!form.later)); $("fLaterBtn").classList.toggle("on",!!form.later); $("fLaterL").hidden=!form.later;
+  const d=$("fLaterDate"); d.min=todayStr(); if(form.later&&(!d.value||d.value<todayStr())) d.value=dPlus(todayStr(),1); }
+$("fLaterBtn").onclick=()=>{ buzz(6); form.later=!form.later; laterForm(); saveLabel(); if(form.later) setTimeout(()=>{ try{ $("fLaterDate").focus({preventScroll:true}); }catch(e){} },60); };
+$("fLaterDate").addEventListener("change",saveLabel); $("fLaterDate").addEventListener("input",saveLabel);
+async function saveLater(){
+  showErr("fErr"); const amount=parseFloat(String($("fAmt").value).replace(/,/g,""));
+  if(!(amount>0)) return showErr("fErr",TX("צריך להזין סכום גדול מאפס"),$("fAmt"));
+  const desc=$("fDesc").value.trim(); if(!desc) return showErr("fErr",TX("צריך לתת שם, למשל: מלון בלואנג פרבנג"),$("fDesc"));
+  const it={id:uid("l"),desc,amount,cur:cur.fCur||S.localCur,cat:form.cat||"other",due:laterDue(),by:me||null,at:Date.now()};
+  { const cl=$("fCatLabel").value.trim(); if(cl&&it.cat==="other") it.catLabel=cl; }
+  closeSheet("addSheet"); buzz(10);
+  const ok=await updateTrips(list=>{ const T=list.find(x=>x.id===curTrip); if(!T) return; T.later=(T.later||[]).filter(x=>x.id!==it.id).concat(it); });
+  if(!ok){ setTimeout(()=>{ openAdd("shared"); showErr("fErr",TX("לא נשמר. בדקו את החיבור ונסו שוב.")); },400); return; }
+  toast(TX("⏳ נרשם לתשלום ב-")+shortDate(it.due)+": "+desc+" "+fmt(amount,it.cur)+TX(" · תזכורת באותו יום"));
+  resetForm(); }
+async function dropLater(id,paid){ const it=laterList().find(x=>x.id===id);
+  const ok=await updateTrips(list=>{ const T=list.find(x=>x.id===curTrip); if(!T) return; T.later=(T.later||[]).filter(x=>x.id!==id); });
+  if(ok&&!paid&&it) toast(TX("🗑️ ירד מהרשימה: ")+it.desc,TX("ביטול"),()=>updateTrips(list=>{ const T=list.find(x=>x.id===curTrip); if(!T) return; T.later=(T.later||[]).filter(x=>x.id!==it.id).concat(it); }),8000); }
+function payLater(id){ const it=laterList().find(x=>x.id===id); if(!it) return;
+  openAdd("shared"); resetForm(); form.laterId=it.id; cur.fCur=it.cur; $("fAmt").value=group(String(it.amount)); $("fDesc").value=it.desc; form.cat=it.cat||"other"; form.catSet=true; if(it.catLabel) $("fCatLabel").value=it.catLabel;
+  $("fDate").value=todayStr(); $("formTitle").textContent=TX("⏳ משלמים עכשיו: ")+it.desc; renderForm(); saveLabel(); }
+function laterWhen(it){ const n=daysBetween(todayStr(),it.due); return n===0?TX("היום"):n===1?TX("מחר"):n>1?TX("ב-")+shortDate(it.due)+TX(" · עוד ")+n+TX(" ימים"):TX("⏰ היה ב-")+shortDate(it.due); }
+function renderLater(){
+  let B=$("laterBox"); const L=loaded&&!S.home?laterList():[];
+  if(!B){ B=document.createElement("section"); B.className="card later"; B.id="laterBox"; B.hidden=true; const t=$("ticket"); if(t) t.after(B); }
+  B.hidden=!L.length; if(!L.length){ B.innerHTML=""; return; }
+  B.innerHTML=""; const h=document.createElement("div"); h.className="later-h"; h.textContent=TX("⏳ לשלם בהמשך")+" · "+fmt(L.reduce((a,x)=>a+conv(x.amount,x.cur,showCur),0),showCur); B.appendChild(h);
+  for(const it of L){ const r=document.createElement("div"); r.className="later-r"+(it.due<todayStr()?" late":it.due===todayStr()?" now":""); r.dataset.id=it.id;
+    const tx=document.createElement("div"); tx.className="later-t"; const a=document.createElement("b"); a.textContent=catEmoji(it)+" "+it.desc; const m=document.createElement("small"); m.textContent=fmt(it.amount,it.cur)+" · "+laterWhen(it); tx.append(a,m);
+    const p=document.createElement("button"); p.type="button"; p.className="btn small primary later-pay"; p.textContent=TX("✓ שולם"); p.onclick=()=>{ buzz(6); payLater(it.id); };
+    const x=document.createElement("button"); x.type="button"; x.className="dish-x later-x"; x.textContent="✕"; x.setAttribute("aria-label",TX("להוריד מהרשימה")); x.onclick=()=>{ buzz(6); dropLater(it.id,false); };
+    if(!canWrite){ p.hidden=true; x.hidden=true; }
+    r.append(tx,p,x); B.appendChild(r); } }
+function laterNudge(){ if(!loaded||S.home||!canWrite) return; const t=todayStr(), it=laterList().find(x=>x.due<=t&&!load("trip-later-"+x.id+"-"+t)); if(!it) return; store("trip-later-"+it.id+"-"+t,"1");
+  setTimeout(()=>{ if(sheetOpen()) return; toast((it.due===t?TX("⏳ היום משלמים: "):TX("⏰ עוד לא שולם: "))+it.desc+" "+fmt(it.amount,it.cur),TX("שולם ←"),()=>payLater(it.id),12000); },3800); }
+
 /* ================= split a restaurant bill by dishes ================= */
 let DISH=null;
 function dishOpen(){
@@ -3566,7 +3649,7 @@ function switchAddKind(kind){
 }
 /* the save button says what it will add, so it can be checked without scrolling */
 function saveLabel(){
-  const one=(btn,amtId,c,editing)=>{ const v=parseFloat(String($(amtId).value).replace(/,/g,"")); btn.textContent=(editing?TX("שמירת שינויים"):TX("הוספה"))+(v>0?" · "+fmt(v,c):""); };
+  const one=(btn,amtId,c,editing)=>{ const v=parseFloat(String($(amtId).value).replace(/,/g,"")); btn.textContent=(editing?TX("שמירת שינויים"):(btn.id==="saveBtn"&&form.later&&!form.laterId)?TX("⏳ לרשום לתשלום ב-")+shortDate(laterDue()):TX("הוספה"))+(v>0?" · "+fmt(v,c):""); };
   one($("saveBtn"),"fAmt",cur.fCur||S.localCur,!!editingId); one($("pSave"),"pAmt",cur.pCur||S.localCur,!!pEditingId);
 }
 $("fAmt").addEventListener("input",saveLabel); $("pAmt").addEventListener("input",saveLabel);
