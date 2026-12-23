@@ -4057,6 +4057,10 @@ function renderCash_(){
     r.append(dot,main,right); tapRow(r);
     L.appendChild(swipeWrap(r,{id:x.id},true,{again:rep1?()=>againCash(x):null,againLabel:x.sub==="withdraw"?TX("🔁 עוד משיכה כזו"):TX("🔁 שוב להיום"),del:()=>delItem({id:x.id,desc:(label[x.sub]||TX("ארנק")).replace(/^\S+ /,"")},true)}));
   }
+  /* the history folds into one line: how many, and the last one; open, it is the full list as before */
+  { const box=$("cashHistBox"), sm=$("cashHistSum"), n=hist.length; box.hidden=!n;
+    if(n){ const last=hist[0]; sm.innerHTML=""; sm.append(TX("🧾 תנועות בארנק")+" · "+(n===1?TX("תנועה אחת"):n+TX(" תנועות")));
+      const s2=document.createElement("small"); s2.textContent=TX("האחרונה: ")+(L.firstElementChild?(L.firstElementChild.querySelector(".t")||{}).textContent||"":"")+" · "+dayLabel(last.date); sm.appendChild(s2); } }
   /* panels */
   for(const [k,id] of [["b","cashB"],["w","cashW"],["a","cashA"],["x","cashX"],["r","cashR"],["d","cashD"],["f","cashF"]]) if(!$("addSlot").contains($(id))) $(id).hidden=cashForm!==k;
   for(const [k,id] of [["b","cashBBtn"],["w","cashWBtn"],["a","cashABtn"],["x","cashXBtn"],["r","cashRBtn"],["d","cashDBtn"],["f","cashFBtn"]]) $(id).setAttribute("aria-pressed",String(cashForm===k));
