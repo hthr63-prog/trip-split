@@ -1064,25 +1064,33 @@ async function encFor(c,obj){
   const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},c.key,enc.encode(JSON.stringify(obj)));
   return {kind:"private",amount:1,tag:c.tag,iv:b64(iv),data:b64(data)};
 }
-/* water: bought so often that it gets its own category. The water entered before it existed moves into it,
-   unless someone already changed its category by hand (its history shows a category change) */
-const WATER_FROM=new Set(["food","party","shop","other"]), WATER_AT=1796446616000;   /* only what was entered before this version: later choices are the person's own */
-function waterMove(it){ if(!it||it.deleted||(+it.createdAt||0)>WATER_AT||it._fee||(it.kind&&it.kind!=="expense")||!WATER_FROM.has(it.cat||"other")) return false;
-  if((it.cat||"other")==="other"&&(it.catLabel||"").trim()) return false;
-  if(Array.isArray(it.hist)&&it.hist.some(h=>h&&h.old&&"cat" in h.old)) return false;
-  return guessCat(it.desc,[])==="water"; }
-let waterDone=false, waterPDone=false;
-function waterOnce(){
-  if(waterDone||!canWrite||navigator.onLine===false) return; waterDone=true;
-  const list=ALL.filter(x=>x.kind==="expense"&&waterMove(x)); if(!list.length) return;
-  const batch=db.batch(); for(const x of list) batch.update(EXP().doc(x.id),{cat:"water",catLabel:"",hist:histPush(x.hist,{cat:x.cat||"other",catLabel:x.catLabel||""})});
-  batch.commit().then(()=>setTimeout(()=>toast(TX("💧 ")+list.length+TX(" הוצאות על מים עברו לקטגוריה החדשה \"מים\"")),2500)).catch(e=>{ console.error(e); waterDone=false; });
+/* a new category takes the entries from before it existed, by their name: water, then the gym.
+   Not one whose category someone already changed by hand (its history shows it), and nothing entered after the category came. */
+const WATER_FROM=new Set(["food","party","shop","other"]), WATER_AT=1796446616000;
+const MOVES=[{cat:"water",from:WATER_FROM,at:WATER_AT,done:n=>TX("💧 ")+n+TX(" הוצאות על מים עברו לקטגוריה החדשה \"מים\"")},
+  {cat:"gym",from:new Set(["fun","stay","shop","food","other"]),at:GYM_AT,label:true,done:n=>"🏋️ "+(n===1?TX("הוצאה אחת עברה לקטגוריה \"אימונים/חדר כושר\""):n+TX(" הוצאות עברו לקטגוריה \"אימונים/חדר כושר\""))}];
+function moveOf(it){ if(!it||it.deleted||it._fee||(it.kind&&it.kind!=="expense")) return null;
+  if(Array.isArray(it.hist)&&it.hist.some(h=>h&&h.old&&"cat" in h.old)) return null;
+  const cat=it.cat||"other", own=cat==="other"?(it.catLabel||"").trim():"";
+  for(const m of MOVES){ if((+it.createdAt||0)>m.at||!m.from.has(cat)) continue;
+    /* a name of its own under "other": moves only when that name says the same (other · gym) */
+    if(own){ if(m.label&&guessCat(own,[])===m.cat) return m; continue; }
+    if(guessCat(it.desc,[])===m.cat) return m; }
+  return null; }
+const movedData=(x,m)=>({cat:m.cat,catLabel:"",hist:histPush(x.hist,{cat:x.cat||"other",catLabel:x.catLabel||""})});
+function movedToast(list){ MOVES.forEach((m,i)=>{ const n=list.filter(x=>x.m===m).length; if(n) setTimeout(()=>toast(m.done(n)),2500+i*3500); }); }
+let moveDone=false, movePDone=false;
+function moveOnce(){
+  if(moveDone||!canWrite||navigator.onLine===false) return; moveDone=true;
+  const list=ALL.filter(x=>x.kind==="expense").map(x=>({x,m:moveOf(x)})).filter(o=>o.m); if(!list.length) return;
+  const batch=db.batch(); for(const {x,m} of list) batch.update(EXP().doc(x.id),movedData(x,m));
+  batch.commit().then(()=>movedToast(list)).catch(e=>{ console.error(e); moveDone=false; });
 }
-async function waterMine(c,mine){
-  if(waterPDone||!canWrite||navigator.onLine===false) return; waterPDone=true;
-  const list=mine.filter(x=>!x.type&&waterMove(x)); if(!list.length) return;
-  try{ for(const x of list){ const {id,...rest}=x; await EXP().doc(id).set(await encFor(c,{...rest,cat:"water",catLabel:"",hist:histPush(x.hist,{cat:x.cat||"other",catLabel:x.catLabel||""})})); } }
-  catch(e){ console.error(e); waterPDone=false; }
+async function moveMine(c,mine){
+  if(movePDone||!canWrite||navigator.onLine===false) return; movePDone=true;
+  const list=mine.filter(x=>!x.type).map(x=>({x,m:moveOf(x)})).filter(o=>o.m); if(!list.length) return;
+  try{ for(const {x,m} of list){ const {id,...rest}=x; await EXP().doc(id).set(await encFor(c,{...rest,...movedData(x,m)})); } movedToast(list); }
+  catch(e){ console.error(e); movePDone=false; }
 }
 async function refreshPersonal(){
   const seq=++pSeq;
@@ -1092,7 +1100,7 @@ async function refreshPersonal(){
     const out= c? await decryptMine(c) : [];
     if(seq!==pSeq) return;
     const mine=out.filter(x=>tripOf(x)===curTrip);
-    if(c) setTimeout(()=>waterMine(c,out.filter(x=>!x.deleted)),3000);
+    if(c) setTimeout(()=>moveMine(c,out.filter(x=>!x.deleted)),3000);
     tagMoveSoon();
     CASH=mine.filter(x=>x.type==="cash"); countNudge();
     const fees=CASH.filter(x=>(x.sub==="withdraw"||x.sub==="exchange")&&+x.fee>0).map(x=>{ const st=tripStart(), early= x.sub==="exchange"&&st&&(x.date||"")<st;   /* rate loss on money changed before the flight counts as trip spending */
@@ -5126,6 +5134,6 @@ EXP().onSnapshot({includeMetadataChanges:true},snap=>{
   if(loaded) refreshPersonal();
   if(!$("setSheet").hidden) renderBin();
   gotItems=true; ready();
-  if(!snap.metadata?.fromCache) setTimeout(waterOnce,3000);
+  if(!snap.metadata?.fromCache) setTimeout(moveOnce,3000);
 },e=>{ console.error(e); });
 })();
