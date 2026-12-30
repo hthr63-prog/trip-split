@@ -138,3 +138,4 @@
 - 2026-12-28: A workouts/gym category (asked by Yair), in the shared and personal forms, the graphs and the guess from the name; older entries stay where they were
 - 2026-12-28: Workout and gym expenses from before the category move into it once, by name (shared and personal); hand-changed categories stay
 - 2026-12-30: The home-screen widget hands its notebook over in the link (#pad=): a list to check, saved once each by the entry's own id; no key and no names in the link
+- 2026-12-31: A widget entry can carry what it was for (an optional last field of #pad=); it becomes the expense's name in the list to check

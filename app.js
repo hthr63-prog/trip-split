@@ -2491,10 +2491,10 @@ async function save(){
 const PAD_CATS=["food","water","stay","transport","fun","party","gym","laundry","shop","other"], PAD_WHO=["yair","gali"];
 function padParse(q){
   const seen=new Set(), out=[];
-  for(const p of String(q||"").split("~").slice(0,60)){ const m=/^([a-z0-9]{6,16})_(\d{1,8})_(\d)_([01])_(\d{1,3})_([01])_(\d{4})(\d\d)(\d\d)_([A-Z]{3})$/.exec(p); if(!m||seen.has(m[1])) continue;
+  for(const p of String(q||"").split("~").slice(0,60)){ const m=/^([a-z0-9]{6,16})_(\d{1,8})_(\d)_([01])_(\d{1,3})_([01])_(\d{4})(\d\d)(\d\d)_([A-Z]{3})(?:_([^_~]{1,24}))?$/.exec(p); if(!m||seen.has(m[1])) continue;
     const amount=+m[2], pct=+m[5], date=m[7]+"-"+m[8]+"-"+m[9], at=parseInt(m[1].slice(0,8),36);
     if(!(amount>0)||pct>100||!CUR[m[10]]||isNaN(Date.parse(date))) continue; seen.add(m[1]);
-    out.push({id:"w"+m[1],amount,cat:PAD_CATS[+m[3]],payer:PAD_WHO[+m[4]],pct,pm:m[6]==="1"?"card":"cash",date,cur:m[10],at:at>1.7e12&&at<Date.now()?at:Date.now()}); }
+    out.push({id:"w"+m[1],amount,cat:PAD_CATS[+m[3]],payer:PAD_WHO[+m[4]],pct,pm:m[6]==="1"?"card":"cash",date,cur:m[10],name:(m[11]||"").trim(),at:at>1.7e12&&at<Date.now()?at:Date.now()}); }
   return out;
 }
 function padImport(){
@@ -2510,7 +2510,7 @@ function padImport(){
   const on=new Set(fresh.map(x=>x.id)), names={}, L=document.createElement("div"); L.className="pad-l"; box.appendChild(L);
   for(const x of fresh){ const word=CATNAME[x.cat].replace(/^\S+\s/,"");
     const r=document.createElement("div"); r.className="pad-r"; const c=document.createElement("input"); c.type="checkbox"; c.checked=true; c.setAttribute("aria-label",TX("לשמור: ")+word+" "+fmt(x.amount,x.cur)); c.onchange=()=>{ c.checked?on.add(x.id):on.delete(x.id); r.classList.toggle("off",!c.checked); paint(); };
-    const mid=document.createElement("div"); mid.className="main"; const n=document.createElement("input"); n.type="text"; n.maxLength=60; n.value=word; n.setAttribute("aria-label",TX("שם ההוצאה")); names[x.id]=n;
+    const mid=document.createElement("div"); mid.className="main"; const n=document.createElement("input"); n.type="text"; n.maxLength=60; n.value=x.name||word; n.setAttribute("aria-label",TX("שם ההוצאה")); names[x.id]=n;
     const m=document.createElement("small"); const a=nm("yair"), b=nm("gali"); m.textContent=CATNAME[x.cat].split(" ")[0]+" "+nm(x.payer)+" "+(fem(x.payer)?TX("שילמה"):TX("שילם"))+" · "+(x.pct===50?TX("חצי-חצי"):x.pct===100?TX("רק על ")+a:x.pct===0?TX("רק על ")+b:a+" "+x.pct+"% · "+b+" "+(100-x.pct)+"%")+" · "+(x.pm==="card"?TX("💳 בכרטיס"):TX("💵 במזומן"))+" · "+dayLabel(x.date);
     mid.append(n,m); const v=document.createElement("b"); v.className="num"; v.textContent=fmt(x.amount,x.cur); r.append(c,mid,v); L.appendChild(r); }
   const row=document.createElement("div"); row.className="actions"; const go=document.createElement("button"); go.type="button"; go.id="padSave"; go.className="btn primary";
