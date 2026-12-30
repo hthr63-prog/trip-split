@@ -27,6 +27,9 @@ if(EN){ document.documentElement.lang="en"; document.documentElement.dir="ltr"; 
   try{ new MutationObserver(ms=>{ for(const m of ms){ if(m.type==="childList") m.addedNodes.forEach(enDom); else enDom(m.target); } }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["aria-label","placeholder","title","alt"]}); }catch(e){} }
 /* "Hey Siri": a Shortcut opens the quick-add link with what was said after #…&say= (it stays on the phone, like the key) */
 const SAY=(()=>{ try{ return (new URLSearchParams(location.hash.replace(/^#/,"")).get("say")||"").slice(0,120); }catch(e){ return ""; } })();
+/* the home-screen widget keeps a small notebook of expenses and hands it over in the link, after #pad=. Kept on the phone until it is
+   answered, so it is not lost when the key is missing here and the personal link is opened first */
+const PAD=(()=>{ try{ const q=new URLSearchParams(location.hash.replace(/^#/,"")).get("pad"); if(q) localStorage.setItem("trip-pad",q.slice(0,6000)); return q||localStorage.getItem("trip-pad")||""; }catch(e){ return ""; } })();
 let QUICK=(()=>{ try{ const a=new URLSearchParams(location.search).get("add"); return a==="1"||a==="me" ? a : ""; }catch(e){ return ""; } })();
 window.APP_V=(document.querySelector('meta[name="app-v"]')||{}).content||"";
 /* ---- motion & feedback ---- */
@@ -2482,6 +2485,46 @@ async function save(){
   if(ok&&!editingId&&laterId) dropLater(laterId,true);
   if(ok){ done($("saveBtn")); setTimeout(checkStreak,400); }
   if(ok){ const keep=$("fDate").value; resetForm(); $("fDate").value=keep; if(!$("addSheet").hidden) closeSheet("addSheet"); }
+}
+/* ---- the widget's notebook: a list to check, names that can be changed, one tap saves all.
+   Each entry brings its own id, which becomes the document's id: handing the same notebook over twice adds nothing twice ---- */
+const PAD_CATS=["food","water","stay","transport","fun","party","gym","laundry","shop","other"], PAD_WHO=["yair","gali"];
+function padParse(q){
+  const seen=new Set(), out=[];
+  for(const p of String(q||"").split("~").slice(0,60)){ const m=/^([a-z0-9]{6,16})_(\d{1,8})_(\d)_([01])_(\d{1,3})_([01])_(\d{4})(\d\d)(\d\d)_([A-Z]{3})$/.exec(p); if(!m||seen.has(m[1])) continue;
+    const amount=+m[2], pct=+m[5], date=m[7]+"-"+m[8]+"-"+m[9], at=parseInt(m[1].slice(0,8),36);
+    if(!(amount>0)||pct>100||!CUR[m[10]]||isNaN(Date.parse(date))) continue; seen.add(m[1]);
+    out.push({id:"w"+m[1],amount,cat:PAD_CATS[+m[3]],payer:PAD_WHO[+m[4]],pct,pm:m[6]==="1"?"card":"cash",date,cur:m[10],at:at>1.7e12&&at<Date.now()?at:Date.now()}); }
+  return out;
+}
+function padImport(){
+  const list=padParse(PAD), drop=()=>{ try{ localStorage.removeItem("trip-pad"); }catch(e){} };
+  if(!list.length||!PAD_WHO.every(p=>person(p))||$("padBox")){ if(!list.length) drop(); return; }
+  if(sheetOpen()||document.querySelector(".hist-bg")){ setTimeout(padImport,1500); return; }
+  const have=new Set(ALL.map(x=>x.id)), fresh=list.filter(x=>!have.has(x.id)), old=list.length-fresh.length;
+  if(!fresh.length){ drop(); toast(TX("✓ כל ההוצאות מהווידג'ט כבר נשמרו"),null,null,5000); return; }
+  const o=document.createElement("div"); o.className="hist-bg"; o.id="padBox"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("הוצאות מהווידג'ט"));
+  const box=document.createElement("div"); box.className="hist pad-in"; o.appendChild(box);
+  const h=document.createElement("div"); h.className="hist-h"; const t=document.createElement("b"); t.textContent=TX("📲 הוצאות מהווידג'ט"); h.appendChild(t); box.appendChild(h);
+  if(old){ const p=document.createElement("p"); p.className="bx-l"; p.textContent=old===1?TX("הוצאה אחת כבר נשמרה קודם, ולא תירשם שוב"):old+TX(" הוצאות כבר נשמרו קודם, ולא יירשמו שוב"); box.appendChild(p); }
+  const on=new Set(fresh.map(x=>x.id)), names={}, L=document.createElement("div"); L.className="pad-l"; box.appendChild(L);
+  for(const x of fresh){ const word=CATNAME[x.cat].replace(/^\S+\s/,"");
+    const r=document.createElement("div"); r.className="pad-r"; const c=document.createElement("input"); c.type="checkbox"; c.checked=true; c.setAttribute("aria-label",TX("לשמור: ")+word+" "+fmt(x.amount,x.cur)); c.onchange=()=>{ c.checked?on.add(x.id):on.delete(x.id); r.classList.toggle("off",!c.checked); paint(); };
+    const mid=document.createElement("div"); mid.className="main"; const n=document.createElement("input"); n.type="text"; n.maxLength=60; n.value=word; n.setAttribute("aria-label",TX("שם ההוצאה")); names[x.id]=n;
+    const m=document.createElement("small"); const a=nm("yair"), b=nm("gali"); m.textContent=CATNAME[x.cat].split(" ")[0]+" "+nm(x.payer)+" "+(fem(x.payer)?TX("שילמה"):TX("שילם"))+" · "+(x.pct===50?TX("חצי-חצי"):x.pct===100?TX("רק על ")+a:x.pct===0?TX("רק על ")+b:a+" "+x.pct+"% · "+b+" "+(100-x.pct)+"%")+" · "+(x.pm==="card"?TX("💳 בכרטיס"):TX("💵 במזומן"))+" · "+dayLabel(x.date);
+    mid.append(n,m); const v=document.createElement("b"); v.className="num"; v.textContent=fmt(x.amount,x.cur); r.append(c,mid,v); L.appendChild(r); }
+  const row=document.createElement("div"); row.className="actions"; const go=document.createElement("button"); go.type="button"; go.id="padSave"; go.className="btn primary";
+  const paint=()=>{ go.disabled=!on.size; go.textContent=on.size===1?TX("לשמור הוצאה אחת"):TX("לשמור ")+on.size+TX(" הוצאות"); }; paint();
+  go.onclick=async()=>{ go.disabled=true; const pick=fresh.filter(x=>on.has(x.id));
+    let there=new Set(); if(navigator.onLine!==false) try{ const g=await Promise.all(pick.map(x=>EXP().doc(x.id).get())); there=new Set(g.filter(d=>d.exists).map(d=>d.id)); }catch(e){}
+    const add=pick.filter(x=>!there.has(x.id)); let ok=true;
+    if(add.length) ok=await run(()=>{ const B=db.batch(); for(const x of add) B.set(EXP().doc(x.id),{rIls:rateNow(x.cur),kind:"expense",desc:names[x.id].value.trim()||CATNAME[x.cat].replace(/^\S+\s/,""),amount:x.amount,cur:x.cur,payer:x.payer,paidBy:null,
+      among:x.pct===50?[...PAD_WHO]:x.pct===100?["yair"]:x.pct===0?["gali"]:null,pcts:x.pct%50?{yair:x.pct,gali:100-x.pct}:null,cat:x.cat,catLabel:"",loc:defLoc(),pm:x.pm,date:x.date,createdAt:x.at,tz:hereTz(),by:me||null,trip:curTrip,via:"widget"}); return B.commit(); });
+    if(!ok){ go.disabled=false; return; }
+    drop(); o.remove(); buzz([8,30,10]); sound("tick"); toast((add.length===1?TX("✓ נשמרה הוצאה אחת"):TX("✓ נשמרו ")+add.length+TX(" הוצאות"))+TX(" · עכשיו אפשר לנקות את הפנקס בווידג'ט"),"ביטול",()=>run(()=>{ const B=db.batch(); for(const x of add) B.update(EXP().doc(x.id),{deleted:true,deletedAt:Date.now(),deletedBy:me||null}); return B.commit(); }),9000); };
+  row.appendChild(go); box.appendChild(row);
+  const no=document.createElement("button"); no.type="button"; no.className="link bx-cancel"; no.id="padNo"; no.textContent=TX("לא עכשיו (הן נשארות בווידג'ט)"); no.onclick=()=>{ drop(); o.remove(); }; box.appendChild(no);
+  document.body.appendChild(o); setTimeout(()=>go.focus(),50);
 }
 async function addTransfer(from,to,amt,pm,tc,via){
   const showCur_=showCur; const showCur2=tc||showCur_;
@@ -5085,11 +5128,13 @@ const ready=()=>{
     loaded=true; form.among=null; me=readHash(); setTimeout(()=>{ seenReady=true; },1500);
     /* opened from the home-screen icon: remember who uses this phone */
     if(!me&&isApp()){ const r=load("trip-me"); if(person(r)&&!person(r).archived){ me=r; syncUrl(); } }
+    if(!me&&PAD){ const r=load("trip-me"); if(person(r)&&!person(r).archived){ me=r; } }
     if(me) store("trip-me",me);
     if(me){ form.payer=me; refreshPersonal(); if(location.hash&&!readParam("u")) syncUrl(); setTimeout(sinceLastVisit,600); }
     if(load("trip-moved")==="1"){ try{ localStorage.removeItem("trip-moved"); }catch(e){} setTimeout(()=>{ toast(TX("🔒 מאובטח! שלחו לכולם קישור חדש"),TX("לקישורים"),()=>$("settingsBtn").click()); },900); }
     else view="shared";
     if(load("trip-invite")==="1"){ try{ localStorage.removeItem("trip-invite"); }catch(e){} setTimeout(()=>tour(true),900); }
+    if(PAD&&canWrite){ if(me) syncUrl(); setTimeout(padImport,700); }
     /* opened from the quick-add icon or shortcut: straight to a new expense */
     if(QUICK&&canWrite&&me){
       view= QUICK==="me"&&me ? "personal" : "shared";

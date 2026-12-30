@@ -137,3 +137,4 @@
 - 2026-12-23: The wallet history folds into one line (asked by Yair): '🧾 wallet history · N entries' with the latest under it, opens to the full list as before; a new entry keeps it closed; the running-balance list's title is shorter
 - 2026-12-28: A workouts/gym category (asked by Yair), in the shared and personal forms, the graphs and the guess from the name; older entries stay where they were
 - 2026-12-28: Workout and gym expenses from before the category move into it once, by name (shared and personal); hand-changed categories stay
+- 2026-12-30: The home-screen widget hands its notebook over in the link (#pad=): a list to check, saved once each by the entry's own id; no key and no names in the link
