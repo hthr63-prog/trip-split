@@ -868,7 +868,7 @@ function matches(it,q){
   const place= loc==="prep" ? TX("לפני הטיול הכנות הכנה") : loc==="?" ? TX("לא ידוע") : (CTRY[loc]||locName(loc));
   const town= it.town || (()=>{ const k=PC.stayOf(it); return k>=0&&PC.stays[k] ? PC.stays[k].n : ""; })();
   const dates= it.date ? [+d+"."+(+m),+d+"/"+(+m),+d+"."+(+m)+"."+y.slice(2),it.date,monthName(y+"-"+m,true)].join(" ") : "";
-  const hay=norm([it.desc,pmText(it),it.pm==="card"?TX("כרטיס אשראי"):it.pm==="cash"?TX("מזומן"):"",catName(catKey(it)),it.catLabel||"",payName(it),it.payer===EACH?active().map(p=>p.name).join(" "):"",it.to?nm(it.to):"",it.kind==="transfer"?TX("העברה"):"",it.via==="bit"?TX("ביט"):"",it.cur,CUR[it.cur]?.name,String(it.amount),dayLabel(it.date),dates,place,town].join(" "));
+  const hay=norm([it.desc,pmText(it),it.pm==="card"?TX("כרטיס אשראי"):it.pm==="cash"?TX("מזומן"):"",catName(catKey(it)),it.catLabel||"",payName(it),it.payer===EACH?active().map(p=>p.name).join(" "):"",it.to?nm(it.to):"",it.kind==="transfer"?TX("העברה"):"",it.via==="bit"?TX("ביט"):it.via==="widget"?TX("ווידג'ט"):"",it.cur,CUR[it.cur]?.name,String(it.amount),dayLabel(it.date),dates,place,town].join(" "));
   const val=spend(it);
   return q.split(" ").filter(Boolean).every(w=>{
     let r=w.match(/^([<>])=?(\d+(?:\.\d+)?)$/); if(r) return r[1]===">" ? val>=+r[2] : val<=+r[2];
@@ -973,6 +973,9 @@ function dayFold(box,h,date,items,open,k,redraw){
 }
 function moreBtn(L,left,fn){ if(left<=0) return; const b=document.createElement("button"); b.type="button"; b.className="btn block more-rows"; b.textContent=TX("עוד ")+Math.min(left,LIST_STEP)+TX(" הוצאות · נשארו ")+left; b.onclick=()=>{ buzz(5); fn(); }; L.appendChild(b); }
 function renderLedger(){ return flipList($("ledger"),renderLedger_); }
+/* registered on the home-screen widget: its names come from a ready-made list, so the mark explains a name that says little and leads to changing it */
+function widgetMark(it){ const b=document.createElement("button"); b.type="button"; b.className="note-badge wdg"; b.textContent=TX("📲 ווידג'ט"); b.setAttribute("aria-label",TX("נרשם מהווידג'ט"));
+  b.onclick=e=>{ e.stopPropagation(); buzz(5); toast(TX("📲 נרשם מהווידג'ט. השם נבחר מרשימה מוכנה, אז הוא כללי"),canWrite?TX("שינוי השם"):null,canWrite?()=>startEdit(it):null,7000); }; return b; }
 function renderLedger_(){
   seg($("filter"),[["all",TX("הכול")],...active().map(p=>[p.id,p.name]),["transfers",TX("💸 העברות")]],v=>v===filter,v=>{filter=v;listLim.shared=LIST_STEP;renderLedger();});
   const L=$("ledger"); L.innerHTML="";
@@ -1003,7 +1006,7 @@ function renderLedger_(){
     const main=document.createElement("div"); main.className="main";
     const t=document.createElement("div"); t.className="t"; const m=document.createElement("div"); m.className="m";
     if(it.kind==="transfer"){ t.textContent="💸 "+nm(it.payer)+" "+g.transferred(it.payer)+(EN?" to ":TX(" ל"))+nm(it.to); m.textContent=withTime(it,TX("סגירת חשבון")+(it.pm==="cash"?TX(" · 💵 מזומן"):it.via==="bit"?TX(" · 📱 ביט"):it.pm==="bank"?TX(" · 🏦 העברה לחשבון"):"")); }
-    else{ t.textContent=(PENDING.has(it.id)?"⏳ ":"")+(it.desc||TX("הוצאה")); if(notesOf(it).length){ const nb=document.createElement("button"); nb.type="button"; nb.className="note-badge"+(noteUnseen(it)?" new":""); nb.textContent="💬 "+notesOf(it).length; nb.setAttribute("aria-label",notesOf(it).length+TX(" הערות")); nb.onclick=e=>{ e.stopPropagation(); showNotes(it); }; t.appendChild(nb); } m.textContent=withTime(it,spreadNote(it)+(it.payer===EACH?TX("👫 כל אחד שילם על עצמו"):isMulti(it)?"👥 "+payName(it):nm(it.payer)+" "+g.paid(it.payer))+" · "+pmText(it)+(feeRate(it)?TX("\u00a0מתחלקת"):"")+" · "+splitText(it)+" · "+catName(catKey(it)).replace(/^\S+\s/,"")); }
+    else{ t.textContent=(PENDING.has(it.id)?"⏳ ":"")+(it.desc||TX("הוצאה")); if(notesOf(it).length){ const nb=document.createElement("button"); nb.type="button"; nb.className="note-badge"+(noteUnseen(it)?" new":""); nb.textContent="💬 "+notesOf(it).length; nb.setAttribute("aria-label",notesOf(it).length+TX(" הערות")); nb.onclick=e=>{ e.stopPropagation(); showNotes(it); }; t.appendChild(nb); } if(it.via==="widget") t.appendChild(widgetMark(it)); m.textContent=withTime(it,spreadNote(it)+(it.payer===EACH?TX("👫 כל אחד שילם על עצמו"):isMulti(it)?"👥 "+payName(it):nm(it.payer)+" "+g.paid(it.payer))+" · "+pmText(it)+(feeRate(it)?TX("\u00a0מתחלקת"):"")+" · "+splitText(it)+" · "+catName(catKey(it)).replace(/^\S+\s/,"")); }
     main.append(t,m);
     const right=document.createElement("div"); right.className="r";
     const b=document.createElement("b"); b.className="num"; b.textContent=fmt(+it.amount,it.cur); right.appendChild(b);
