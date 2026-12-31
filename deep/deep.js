@@ -97,7 +97,7 @@ D.side=()=>{ const A=D.api; if(!A) return; const v=A.view(), me=A.me(); if(v==="
 D.after=()=>{ const A=D.api; if(!A) return; const S=A.S(), v=A.view(), me=A.me(), on=A.loaded();
   id("dTitle").textContent=(S.trip||L("החשבון של הטיול","Trip")).replace(/[^\p{L}\p{N}\p{P} ]/gu,"").trim();
   const st=A.tripStart(), n=st?A.daysBetween(st,A.todayStr())+1:0, ct=(A.CTRY[S.localCur]||"").split(" ").slice(1).join(" ");
-  id("dDay").textContent=n>0 ? L("יום ","Day ")+n+(ct?", "+ct:"") : (id("heroDay").textContent+" "+id("heroSince").textContent.replace(/[^\p{L}\p{N} ]/gu,"")).trim();
+  id("dDay").textContent=n>0 ? L("יום ","Day ")+n+(ct?", "+ct:"") : (id("heroDay").textContent+" "+id("heroSince").textContent.replace(/[^\p{L}\p{N} ]/gu,"")).trim(); id("dhead").classList.toggle("dlong",id("dDay").textContent.length>18);
   const vi=on&&!S.home?A.visaInfo(S.localCur):null, vb=id("dVisa"), chip=q("#heroChips .hero-visa"); vb.hidden=!chip||v!=="shared";
   if(chip){ vb.innerHTML=ic("identification-card")+`<span>${vi&&vi.days?L("ויזה","Visa")+"<br>"+(vi.left<0?L("עברה","over"):vi.left+L(" ימים"," days")):L("ויזה","Visa")}</span>`; vb.classList.toggle("hot",!!(vi&&vi.days&&vi.left<=7)); vb.onclick=()=>chip.click(); }
   const B=v==="shared", scr=B?"shared":v;

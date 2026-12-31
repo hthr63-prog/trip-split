@@ -56,7 +56,7 @@ function money(el,v,cur,key){
   el.textContent=fmt(v,cur); el.classList.remove("ticking");
 }
 function flash(el,cls,ms){ if(!el||calm()) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(()=>el.classList.remove(cls),ms||600); }
-function viewSwap(fn){ if(document.startViewTransition&&!calm()){ try{ document.startViewTransition(fn); return; }catch(e){} } fn(); }
+function viewSwap(fn){ if(document.startViewTransition&&!calm()){ try{ const t=document.startViewTransition(fn); t.ready.catch(()=>{}); return; }catch(e){} } fn(); }
 let popKey=null;
 /* all square: the two of you meet in the middle, a heart, and a shimmer across the screen */
 function kissFx(a,b){
@@ -589,7 +589,9 @@ function trList(D){
 }
 function renderTicket(){
   const c=compute();
-  const V=$("verdict"), D=$("debts"), B=$("breakdown"); V.innerHTML=""; D.innerHTML=""; B.innerHTML="";
+  const V=$("verdict"), D=$("debts"), B=$("breakdown");
+  const kept=PAYF&&{...PAYF,val:PAYF.inp.value,focus:document.activeElement===PAYF.inp?[PAYF.inp.selectionStart,PAYF.inp.selectionEnd]:null}; PAYF=null;
+  V.innerHTML=""; D.innerHTML=""; B.innerHTML="";
   const amt=v=>{ const s=document.createElement("span"); s.className="amt num"; money(s,v,showCur,"verdict:"+(me||"")); return s; };
   if(me){
     $("ticketLbl").textContent=TX("המאזן של ")+nm(me);
@@ -637,6 +639,7 @@ function renderTicket(){
       row.appendChild(b);
       if(me&&d.to===me){ const q=document.createElement("button"); q.type="button"; q.className="btn small ask-pay"; q.textContent=window.DEEP ? TX("לבקש") : TX("📩 לבקש מ")+nm(d.from); q.onclick=()=>{ buzz(6); payRequest(d); }; row.appendChild(q); }
       D.appendChild(row);
+      if(kept&&kept.trip===curTrip&&kept.from===d.from&&kept.to===d.to) payForm(row,d,kept);
       b.dataset.share="• "+nm(d.from)+" "+(fem(d.from)?TX("צריכה"):TX("צריך"))+TX(" להעביר ל")+nm(d.to)+" "+fmt(d.amt,showCur);
     }
   }
@@ -670,14 +673,16 @@ function renderTicket(){
   showinRow($("showin"));
 }
 /* settling: all of the debt or part of it, in any currency, in cash, Bit or a bank transfer */
-function payForm(row,d){
+/* the settle form while it is open: news from the other phone redraws the screen, and what was typed stays */
+let PAYF=null;
+function payForm(row,d,keep){
   row.innerHTML=""; row.classList.add("ask","payf");
   const el=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
   /* the currencies people actually hand over: what is shown now, the local cash, shekels, dollars */
   const curs=[...new Set([showCur,S.localCur,"ILS","USD"])].filter(c=>c&&CUR[c]);
-  const st={cur:showCur,pm:"",via:"",typed:false};
+  const st=keep&&keep.st||{cur:showCur,pm:"",via:"",typed:false};
   const r2c=v=>Math.round(v*100)/100;
-  const q=el("span","ask-q",TX("כמה ")+(fem(d.from)?TX("היא העבירה"):TX("הוא העביר"))+TX(" ואיך?"));
+  const q=el("span","ask-q",d.from===me ? (EN?"How much did you send, and how?":"כמה העברת ואיך?") : TX("כמה ")+(fem(d.from)?TX("היא העבירה"):TX("הוא העביר"))+TX(" ואיך?"));
   const line=el("div","pf-line");
   const inp=el("input","num pf-amt"); inp.id="pfAmt"; inp.inputMode="decimal"; inp.autocomplete="off"; inp.setAttribute("aria-label",TX("כמה הועבר"));
   const all=el("button","btn small pf-all",TX("הכול")); all.type="button";
@@ -686,7 +691,7 @@ function payForm(row,d){
   const pr=el("div","seg pf-seg"); pr.id="pfPm"; pr.setAttribute("aria-label",TX("איך הועבר"));
   const left=el("div","pf-left"); left.id="pfLeft"; left.setAttribute("aria-live","polite");
   const ok=el("button","btn pf-ok"); ok.type="button"; ok.id="pfOk";
-  const no=el("button","link",TX("ביטול")); no.type="button"; no.onclick=()=>renderAll();
+  const no=el("button","link",TX("ביטול")); no.type="button"; no.onclick=()=>{ PAYF=null; renderAll(); };
   const amt=()=>parseFloat(String(inp.value).replace(/,/g,""))||0;
   const setFull=()=>{ inp.value=group(String(r2c(conv(d.amt,showCur,st.cur)))); st.typed=false; };
   /* a different currency: a typed amount is converted at today's rate, an untouched one becomes the full debt */
@@ -707,19 +712,21 @@ function payForm(row,d){
     upd(); };
   liveGroup(inp); inp.addEventListener("input",()=>{ st.typed=true; upd(); });
   all.onclick=()=>{ buzz(6); setFull(); upd(); };
-  const go=a=>{ ok.disabled=true; addTransfer(d.from,d.to,a,st.pm,st.cur,st.via); };
+  const go=a=>{ ok.disabled=true; PAYF=null; addTransfer(d.from,d.to,a,st.pm,st.cur,st.via); };
   ok.onclick=()=>{ const a=r2c(amt()); if(!(a>0)||!st.pm) return;
     const want=conv(a,st.cur,"ILS"), dup=transfersOf(d.from,d.to).find(t=>t.payer===d.from&&t.to===d.to&&Date.now()-(t.createdAt||0)<15*60e3&&Math.abs(ils(t)-want)<=Math.max(1,want*0.05));
     if(!dup) return go(a);
     buzz([8,40,8]); const box=el("div","pf-dup"); box.setAttribute("role","alert");
     const mins=Math.max(1,Math.round((Date.now()-(dup.createdAt||0))/60e3));
     box.append(el("span","",TX("⚠️ כבר נרשמה העברה של ")+fmt(+dup.amount,dup.cur)+TX(" לפני ")+(mins===1?TX("דקה"):mins+TX(" דקות"))+(dup.by&&dup.by!==me?" ("+nm(dup.by)+")":"")+TX(". זו אותה העברה?")));
-    const same=el("button","btn small",TX("כן, לא לרשום שוב")); same.type="button"; same.onclick=()=>{ buzz(6); renderAll(); toast(TX("👍 לא נרשם פעמיים")); };
+    const same=el("button","btn small",TX("כן, לא לרשום שוב")); same.type="button"; same.onclick=()=>{ buzz(6); PAYF=null; renderAll(); toast(TX("👍 לא נרשם פעמיים")); };
     const more=el("button","btn small ghost",TX("לא, זו העברה נוספת")); more.type="button"; more.onclick=()=>{ box.remove(); go(a); };
     box.append(same,more); ok.replaceWith(box); };
   row.append(q,line,cr,pr,left,ok,no);
-  setFull(); draw();
-  setTimeout(()=>{ try{ inp.focus({preventScroll:true}); inp.select(); }catch(e){} },60);
+  if(st.typed&&keep) inp.value=keep.val; else setFull();
+  draw(); PAYF={from:d.from,to:d.to,trip:curTrip,st,inp};
+  if(!keep) setTimeout(()=>{ try{ inp.focus({preventScroll:true}); inp.select(); }catch(e){} },60);
+  else if(keep.focus) try{ inp.focus({preventScroll:true}); inp.setSelectionRange(...keep.focus); }catch(e){}
 }
 function setShow(c){ showCur=c; showPick=c; try{ sessionStorage.setItem("trip-show",c); }catch(e){} SHOWOPEN.clear(); renderAll(); }
 
@@ -939,6 +946,8 @@ const LIST_STEP=40, listLim={shared:LIST_STEP,mine:LIST_STEP};
 /* folded days: which past days were opened by hand (per list), kept while the app is open */
 /* folded list: months → days → expenses. What you opened or closed by hand is kept while the app is open. */
 const FOLD={shared:new Map(),mine:new Map()};
+/* something new in a day that was closed by hand: open it again, so the new row is seen */
+function unfold(date){ for(const k in FOLD) for(const key of ["d"+date,"m"+String(date||"").slice(0,7)]) if(FOLD[k].get(key)===false) FOLD[k].delete(key); }
 function groupDays(list){ const m=new Map(); for(const it of list){ const a=m.get(it.date)||[]; a.push(it); m.set(it.date,a); } return m; }
 /* the day open by default: today, or on a day with nothing yet the latest day (so the screen is not empty) */
 function autoDay(list){ const t=todayStr(); return list.some(it=>it.date===t)||!list.length ? t : list[0].date; }
@@ -2459,7 +2468,7 @@ $("cFrom").onclick=()=>openCurPicker(TX("יש לי…"),cur.cFrom,c=>{ cur.cFrom
 $("cTo").onclick=()=>openCurPicker(TX("מקבלים…"),cur.cTo,c=>{ cur.cTo=c; window.__cPicked=true; renderConv(); });
 function startEdit(it){
   if(!$("addSheet").hidden) closeSheet("addSheet");
-  editingId=it.id; editOrig=JSON.parse(JSON.stringify(it)); form.payer=isMulti(it)?"multi":it.payer; form.paidBy=isMulti(it)?{...it.paidBy}:{}; form.cat=it.cat||"other"; form.catSet=true; form.loc=locOf(it); form.town=it.town||null; form.spread=it.spread&&it.spread.n>1?{...it.spread}:null; form.pm=it.pm||"cash";
+  editingId=it.id; editOrig=JSON.parse(JSON.stringify(it)); form.payer=isMulti(it)?"multi":it.payer; form.paidBy=isMulti(it)?{...it.paidBy}:{}; form.cat=it.cat||"other"; form.catSet=true; form.loc=locOf(it); form.town=it.town||null; form.spread=it.spread&&it.spread.n>1?{from:it.date,...it.spread}:null; form.pm=it.pm||"cash";
   form.among=it.pcts?Object.keys(it.pcts):((it.among&&it.among.length)?[...it.among]:S.people.map(p=>p.id));
   form.mode=it.pcts?"pct":"equal"; form.pcts=it.pcts?{...it.pcts}:{};
   $("fDesc").value=it.desc||""; $("fCatLabel").value=it.catLabel||""; $("fAmt").value=group(String(it.amount)); $("fDate").value=it.date||todayStr(); cur.fCur=it.cur;
@@ -2495,7 +2504,7 @@ async function save(){
   /* every edit keeps what it replaced (the last 10), so a wrong edit can be put back */
   let undoOld=null;
   if(editingId&&editOrig){ undoOld={}; for(const k of Object.keys(patch)) undoOld[k]=editOrig[k]??null; patch.hist=histPush(editOrig.hist,undoOld); }
-  const job=run(()=> editingId ? EXP().doc(id).update(patch) : EXP().doc(id).set({...data,createdAt:Date.now(),tz:hereTz(),by:me||null,trip:curTrip}));
+  unfold(data.date); const job=run(()=> editingId ? EXP().doc(id).update(patch) : EXP().doc(id).set({...data,createdAt:Date.now(),tz:hereTz(),by:me||null,trip:curTrip}));
   /* optimistic: the sheet goes away at once; if saving fails it comes back with everything still filled in */
   const fromBtn=$("saveBtn").getBoundingClientRect().width?$("saveBtn"):null, label=catEmoji(data)+" "+fmt(amount,data.cur);
   if(!$("addSheet").hidden){ buzz(10); flyToTotal(fromBtn,label); closeSheet("addSheet"); }
@@ -2555,7 +2564,7 @@ function padImport(){
 async function addTransfer(from,to,amt,pm,tc,via){
   const showCur_=showCur; const showCur2=tc||showCur_;
   const id=uid("t");
-  const ok=await run(()=>EXP().doc(id).set({kind:"transfer",amount:amt,cur:showCur2,rIls:rateNow(showCur2),payer:from,to,pm:pm==="cash"?"cash":"bank",...(via==="bit"?{via:"bit"}:{}),date:todayStr(),createdAt:Date.now(),tz:hereTz(),loc:defLoc(),by:me||null,trip:curTrip}));
+  unfold(todayStr()); const ok=await run(()=>EXP().doc(id).set({kind:"transfer",amount:amt,cur:showCur2,rIls:rateNow(showCur2),payer:from,to,pm:pm==="cash"?"cash":"bank",...(via==="bit"?{via:"bit"}:{}),date:todayStr(),createdAt:Date.now(),tz:hereTz(),loc:defLoc(),by:me||null,trip:curTrip}));
   if(ok){ setTimeout(()=>{ const c=compute(); if(!c.debts.length){ kissFx(from,to); setTimeout(confetti,900); } flash($("ticket"),"glow",900); },60); buzz([12,60,12]); }
   if(ok) notifyOthers("💸 "+nm(from)+" "+g.transferred(from)+(EN?" to ":TX(" ל"))+nm(to)+" "+fmt(amt,showCur2));
   if(ok) toast(TX("💸 נרשם: ")+nm(from)+" "+g.transferred(from)+(EN?" to ":TX(" ל"))+nm(to)+" "+fmt(amt,showCur2)+(pm==="cash"?TX(" במזומן · עודכן בארנק"):via==="bit"?TX(" בביט · עודכן בתקציב"):TX(" בהעברה · עודכן בתקציב")),"ביטול",()=>run(()=>EXP().doc(id).delete()).then(k=>{ if(k) toast(TX("ההעברה בוטלה")); }));
@@ -2579,7 +2588,7 @@ function toast(msg,actLabel,act,ms){
 $("pCur").onclick=()=>openCurPicker(TX("באיזה מטבע שילמת?"),cur.pCur,c=>{ cur.pCur=c; renderPersonal(); });
 function pStartEdit(it){
   if(!$("addSheet").hidden) closeSheet("addSheet");
-  pEditingId=it.id; pform.cat=it.cat||"other"; pform.catSet=true; pform.loc=locOf(it); pform.town=it.town||null; pform.offTrip=!!it.offTrip; pform.recur=it.recur||null; pform.spread=it.spread&&it.spread.n>1?{...it.spread}:null; pform.pm=it.pm||"cash"; cur.pCur=it.cur;
+  pEditingId=it.id; pform.cat=it.cat||"other"; pform.catSet=true; pform.loc=locOf(it); pform.town=it.town||null; pform.offTrip=!!it.offTrip; pform.recur=it.recur||null; pform.spread=it.spread&&it.spread.n>1?{from:it.date,...it.spread}:null; pform.pm=it.pm||"cash"; cur.pCur=it.cur;
   $("pDesc").value=it.desc||""; $("pCatLabel").value=it.catLabel||""; $("pAmt").value=group(String(it.amount)); $("pDate").value=it.date||todayStr();
   $("pFormTitle").textContent=TX("✏️ עריכת הוצאה אישית"); $("pSave").textContent=TX("שמירת שינויים"); $("pCancel").hidden=false; saveLabel(); renderPersonal();
   if(!$("addSlot").contains($("pForm"))) openAdd("me"); else $("pForm").scrollIntoView({behavior:"smooth",block:"start"});
@@ -2601,7 +2610,7 @@ async function pSave(){
   let undoOldP=null;
   if(old){ const ch={}; for(const k of Object.keys(data)) if(JSON.stringify(data[k]??null)!==JSON.stringify(old[k]??null)) ch[k]=old[k]??null; if(Object.keys(ch).length){ undoOldP=ch; data.hist=histPush(old.hist,ch); } else if(old.hist) data.hist=old.hist; }
   const doc=await encFor(c,{...data,createdAt:old?.createdAt||Date.now(),tz:old?.tz||hereTz()});
-  const job=run(()=>EXP().doc(id).set(doc));
+  unfold(data.date); const job=run(()=>EXP().doc(id).set(doc));
   if(!$("addSheet").hidden){ buzz(10); flyToTotal($("pSave"),catEmoji(data)+" "+fmt(amount,data.cur)); closeSheet("addSheet"); }
   const ok=await job;
   if(!ok&&canWrite){ setTimeout(()=>{ openAdd(); showErr("pErr",TX("לא נשמר. בדקו את החיבור ונסו שוב.")); },400); return; }
@@ -2630,7 +2639,7 @@ function goView(v){ sfDay=null;
   /* the current screen shrinks back into the distance and the new one opens as a circle from the button you pressed */
   if(document.startViewTransition&&!calm()&&v!==view){ const R=document.documentElement, tp=lastTap&&Date.now()-lastTap.t<1500?lastTap:{x:innerWidth/2,y:innerHeight-40};
     R.style.setProperty("--vx",tp.x+"px"); R.style.setProperty("--vy",tp.y+"px"); R.classList.add("vt-hole");
-    try{ const t=document.startViewTransition(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); }); const done=()=>R.classList.remove("vt-hole"); t.finished.then(done,done); setTimeout(done,1200); return; }catch(e){ R.classList.remove("vt-hole"); } }
+    try{ const t=document.startViewTransition(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); }); const done=()=>R.classList.remove("vt-hole"); t.ready.catch(()=>{}); t.finished.then(done,done); setTimeout(done,1200); return; }catch(e){ R.classList.remove("vt-hole"); } }
   /* with motion.js: the new screen's blocks rise in one after another instead of a whole-page cross-fade */
   if(M&&!calm()){ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"});
     const box=$(v==="stats"?"viewStats":v==="personal"?"viewPersonal":"viewShared");
@@ -2972,7 +2981,7 @@ function renderJourney(mode){
   const total=[...legs,...(legs.extra||[])].reduce((a,l)=>a+l.spent,0), days=legs.reduce((a,l)=>a+l.days,0);
   note.textContent= !legs.length ? (mine?TX("היעדים משותפים · מוסיפים אותם במסך הגרפים"):TX("עוד אין יעדים · \"📍 איפה אנחנו?\" או \"✏️ היעדים שלנו\"")) : legs.some(l=>l.est) ? TX("היעד הראשון נספר מתחילת הטיול · ✏️ לתקן תאריכים") : own ? TX("שלך: אישי + החלק שלך במשותף · נגיעה ביעד לפרטים") : TX("נגיעה ביעד לפרטים · מסובבים באצבע");
   /* money that belongs to no place on the route is said, so the globe and the total above it never disagree in silence */
-  if(legs.length){ const gap=dayItems(data).reduce((a,it)=>a+spend(it),0)-total; if(Math.abs(gap)>=conv(1,"ILS",showCur)*.5) note.textContent+=TX(" · עוד ")+fmt(gap,showCur)+TX(" בלי יעד"); }
+  if(legs.length){ const gap=dayItems(data).reduce((a,it)=>a+spend(it),0)-total; if(Math.abs(gap)>=conv(.05,"ILS",showCur)) note.textContent+=TX(" · עוד ")+fmt(gap,showCur)+TX(" בלי יעד"); }
   loadWorld().then(()=>{
     let cv=box.querySelector("canvas.globe"), head=box.querySelector(".gl-head");
     const full=box.classList.contains("gl-full");
@@ -3803,7 +3812,7 @@ async function quickShared(it){
   if(!me||!canWrite) return;
   const id=uid("e"), data={rIls:rateNow(it.cur),kind:"expense",desc:it.desc,amount:+it.amount,cur:it.cur,payer:it.payer===EACH?EACH:me,among:it.pcts?null:[...(it.among||active().map(p=>p.id))],pcts:it.pcts||null,
     cat:it.cat||"other",catLabel:it.catLabel||"",loc:defLoc(),pm:it.pm||"cash",date:todayStr(),createdAt:Date.now(),tz:hereTz(),by:me,trip:curTrip};
-  const ok=await run(()=>EXP().doc(id).set(data)); if(!ok) return;
+  unfold(data.date); const ok=await run(()=>EXP().doc(id).set(data)); if(!ok) return;
   flash($("recentChips"),"glow",600);
   notifyOthers("🧾 "+nm(me)+" "+(fem(me)?TX("הוסיפה"):TX("הוסיף"))+": "+data.desc+" "+fmt(data.amount,data.cur));
   toast((/^⏳/.test($("status").textContent)?TX("⏳ נשמר בטלפון · "):TX("⚡ נוסף: "))+catEmoji(data)+" "+data.desc+" "+fmt(data.amount,data.cur)+(data.payer===me?TX(" · שילמת"):""),"ביטול",()=>run(()=>EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null})),6000);
@@ -3812,7 +3821,7 @@ async function quickShared(it){
 async function quickMine(it){
   const c=await loadAcct(); if(!c||!canWrite) return;
   const id=uid("m"), data={desc:it.desc,amount:+it.amount,cur:it.cur,cat:it.cat||"other",catLabel:it.catLabel||"",loc:defLoc(),pm:it.pm||"cash",date:todayStr(),trip:curTrip,rIls:rateNow(it.cur),createdAt:Date.now(),tz:hereTz()};
-  const ok=await run(async()=>EXP().doc(id).set(await encFor(c,data))); if(!ok) return;
+  unfold(data.date); const ok=await run(async()=>EXP().doc(id).set(await encFor(c,data))); if(!ok) return;
   toast(TX("⚡ נוסף: ")+catEmoji(data)+" "+data.desc+" "+fmt(data.amount,data.cur),"ביטול",()=>run(()=>EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null})),6000);
 }
 function renderRecent(){
@@ -4370,7 +4379,7 @@ async function again(it,personal){
   Object.assign(base,{date:todayStr(),createdAt:Date.now(),tz:hereTz(),loc:defLoc(),trip:curTrip});
   if(!personal) base.rIls=rateNow(base.cur||"ILS"); else delete base.rIls;
   let ok;
-  if(personal){ const c=await loadAcct(); if(!c) return; const doc=await encFor(c,base); ok=await run(()=>EXP().doc(id).set(doc)); }
+  unfold(base.date); if(personal){ const c=await loadAcct(); if(!c) return; const doc=await encFor(c,base); ok=await run(()=>EXP().doc(id).set(doc)); }
   else { base.by=me||null; delete base.source; ok=await run(()=>EXP().doc(id).set(base)); if(ok) notifyOthers("🧾 "+nm(me||it.payer)+" "+(fem(me||it.payer)?TX("הוסיפה"):TX("הוסיף"))+": "+(base.desc||TX("הוצאה"))+" "+fmt(+base.amount,base.cur)); }
   if(ok) toast(TX("🔁 נוסף שוב להיום: ")+(it.desc||TX("הוצאה")),"ביטול",()=>run(()=>personal?EXP().doc(id).update({deleted:true,deletedAt:Date.now(),deletedBy:me||null}):EXP().doc(id).delete()));
 }

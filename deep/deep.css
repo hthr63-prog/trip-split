@@ -50,7 +50,9 @@ background:var(--bg);overflow-x:clip;
  & .debt.payf{background:var(--surface);border-radius:20px;padding:14px;box-shadow:0 5px 0 var(--sh);text-align:start}
  & .debts>.dcur{align-self:center}
  & .payf .pf-amt{background:var(--well);color:var(--ink)}}
-& #dhead:has(.payf):not(.dmini){height:auto;padding-bottom:28px;& .dmid{position:relative;inset:auto;padding-top:calc(76px + env(safe-area-inset-top,0px))}& .verdict .amt{font-size:52px!important}& #dCur{display:none}}
+& #dhead:has(.payf):not(.dmini){height:auto;padding-bottom:28px;& .dmid{position:relative;inset:auto;padding-top:calc(76px + env(safe-area-inset-top,0px))}& .verdict .amt{font-size:52px!important}& #dCur{display:none}& .lan{visibility:hidden}& .sun{left:-30%;right:30%}}
+& #dhead.dlong .dsc.sm .lan{visibility:hidden}
+& .settle-nudge{background:var(--c3);border:0;color:var(--ink)}
 /* buttons */
 & .btn{border:0;border-radius:14px;min-height:46px;font-weight:600;background:var(--c3);color:var(--ink);box-shadow:0 3px 0 var(--sh);display:inline-flex;align-items:center;justify-content:center;transition:none}
 & .btn:active{transform:translateY(3px);box-shadow:none}
