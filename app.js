@@ -1599,7 +1599,7 @@ const patchTrip=(id,patch)=>updateTrips(list=>{ const t=list.find(x=>x.id===id);
 function switchTrip(id){
   viewSwap(()=>{ curTrip=id; store("trip-view",id); const T=tripById(id); S.trip=T.name||""; S.startDate=T.startDate||""; S.dest=CUR[T.localCur]?T.localCur:"THB"; homeMode();
     cur.fCur=S.localCur; cur.pCur=S.localCur; cur.cFrom=S.localCur; SEEN.clear(); seenReady=false; setTimeout(()=>seenReady=true,800);
-    splitItems(); refreshPersonal(); renderAll(); window.scrollTo({top:0}); });
+    splitItems(); refreshPersonal(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); });
   toast("🧳 "+(tripById(id).name||TX("הטיול"))+(id===activeTrip()?"":TX(" · מצב ארכיון")));
 }
 
@@ -2415,10 +2415,10 @@ function syncUrl(){
 function setMe(id,updateUrl){
   me=id; if(id) setTimeout(sinceLastVisit,300);
   if(id&&QUICK&&!window.__qOpened&&canWrite){ window.__qOpened=true; view= QUICK==="me" ? "personal" : "shared"; setTimeout(()=>{ if(view!=="personal"||(acct&&acctFor===me)) openAdd(); },400); } acct=null; acctFor=null; store("trip-me",id||""); if(id){ form.payer=id; if(updateUrl) syncUrl(); refreshPersonal(); }
-  $("newUser").hidden=true; renderAll(); window.scrollTo({top:0});
+  $("newUser").hidden=true; renderAll(); window.scrollTo({top:0,behavior:"instant"});
 }
 $("switchBtn").onclick=()=>{ me=null; store("trip-me",""); view="shared"; P=[]; acct=null; try{ history.replaceState(null,"",location.pathname); }catch(e){} renderAll(); $("picker").scrollIntoView({behavior:"smooth"}); };
-$("viewBtn").onclick=()=>{ buzz(6); viewSwap(()=>{ view= view==="personal"?"shared":"personal"; syncUrl(); renderAll(); window.scrollTo({top:0}); }); };
+$("viewBtn").onclick=()=>{ buzz(6); viewSwap(()=>{ view= view==="personal"?"shared":"personal"; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); }); };
 $("nuCancel").onclick=()=>{ $("newUser").hidden=true; };
 $("nuSave").onclick=async()=>{
   const name=$("nuName").value.trim(); showErr("nuErr");
@@ -2616,13 +2616,13 @@ function goView(v){ sfDay=null;
   /* the current screen shrinks back into the distance and the new one opens as a circle from the button you pressed */
   if(document.startViewTransition&&!calm()&&v!==view){ const R=document.documentElement, tp=lastTap&&Date.now()-lastTap.t<1500?lastTap:{x:innerWidth/2,y:innerHeight-40};
     R.style.setProperty("--vx",tp.x+"px"); R.style.setProperty("--vy",tp.y+"px"); R.classList.add("vt-hole");
-    try{ const t=document.startViewTransition(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0}); }); const done=()=>R.classList.remove("vt-hole"); t.finished.then(done,done); setTimeout(done,1200); return; }catch(e){ R.classList.remove("vt-hole"); } }
+    try{ const t=document.startViewTransition(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); }); const done=()=>R.classList.remove("vt-hole"); t.finished.then(done,done); setTimeout(done,1200); return; }catch(e){ R.classList.remove("vt-hole"); } }
   /* with motion.js: the new screen's blocks rise in one after another instead of a whole-page cross-fade */
-  if(M&&!calm()){ view=v; syncUrl(); renderAll(); window.scrollTo({top:0});
+  if(M&&!calm()){ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"});
     const box=$(v==="stats"?"viewStats":v==="personal"?"viewPersonal":"viewShared");
     const parts=[$("hero"),$("sofar"),...(box?box.querySelectorAll(":scope > *, :scope > #pBody > *"):[])].filter(el=>el&&!el.hidden&&el.offsetParent!==null&&el.id!=="pBody"&&el.getBoundingClientRect().top<innerHeight);
     M.enter(parts.slice(0,6),{stagger:45}); return; }
-  viewSwap(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0}); }); }
+  viewSwap(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); }); }
 $("statsBtn").onclick=()=>goView(view==="stats"?"shared":"stats");
 $("statsBack").onclick=()=>goView("shared");
 $("pCatMore").onclick=()=>{ stScope="mine"; stMonth=thisMonth(); goView("stats"); };
@@ -2995,7 +2995,7 @@ function globeFull(box,mode,force){ const on= force!=null ? force : !box.classLi
   const b=box.querySelector(".gl-fs"); if(b){ b.textContent= on ? "✕" : "⛶"; b.setAttribute("aria-label",on?TX("יציאה ממסך מלא"):TX("מסך מלא")); }
   townCard(null,cv&&cv.__g);
   if(on) box.__back=()=>globeFull(box,mode,false); else box.__back=null;
-  renderJourney(mode); if(!on) setTimeout(()=>box.scrollIntoView({block:"center"}),30); }
+  renderJourney(mode); if(!on) setTimeout(()=>box.scrollIntoView({block:"center",behavior:calm()?"auto":"smooth"}),30); }
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ const b=document.querySelector(".jmap.gl-full"); if(b&&b.__back) b.__back(); } });
 addEventListener("resize",()=>{ const b=document.querySelector(".jmap.gl-full"); if(b) renderJourney(b.id==="jMapMe"?"mine":"shared"); });
 /* a card for one place: total, days, per day, the visits, what the money went on */

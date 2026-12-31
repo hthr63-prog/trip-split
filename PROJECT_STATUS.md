@@ -143,3 +143,5 @@
 - 2026-12-31: Expenses from the widget that were noted before a wallet count ask, once for each count, whether the count stays, so they do not leave the wallet twice; the list no longer asks to clear the notebook (the widget empties it by itself)
 
 - 31.12: עיצוב "נייר" חדש (תיקיית `deep/`), ברירת המחדל לכולם. בהגדרות, "עיצוב": חדש / הקודם, נשמר לכל טלפון בנפרד. שכבה מעל אותם נתונים וחישובים: `deep.js` רק מצייר, `app.js` מחשב ושומר. נוסף חיפוש ושאלות (מחושב בטלפון).
+
+- 31.12: גלילה חלקה בכל האתר ובשני העיצובים: כל קפיצה גולשת, היעד לא מוסתר מתחת לסרגלים, רצועות ההוספה המהירה נעצרות על כפתור. מעבר בין מסכים מתחיל מיד מלמעלה. מכבד "הפחתת תנועה".
