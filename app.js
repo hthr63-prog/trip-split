@@ -74,7 +74,7 @@ function kissFx(a,b){
 }
 function confetti(){
   if(calm()) return;
-  const colors=["#6C4BFF","#FF4D8D","#FFC93C","#14C9A5","#B84DFF"]; const box=document.createElement("div"); box.className="confetti"; document.body.appendChild(box);
+  const colors=window.DEEP?["#F2894A","#EFA3B4","#7FB9AE","#E8B85A","#B79AD1"]:["#6C4BFF","#FF4D8D","#FFC93C","#14C9A5","#B84DFF"]; const box=document.createElement("div"); box.className="confetti"; document.body.appendChild(box);
   for(let i=0;i<46;i++){ const s=document.createElement("i"); s.style.background=colors[i%colors.length]; s.style.left=(40+Math.random()*20)+"%"; box.appendChild(s);
     const dx=(Math.random()-.5)*520, dy=-(260+Math.random()*320), rot=(Math.random()-.5)*720;
     s.animate([{transform:"translate(0,0) rotate(0)",opacity:1},{transform:`translate(${dx}px,${dy}px) rotate(${rot}deg)`,opacity:1,offset:.55},{transform:`translate(${dx*1.2}px,${dy+520}px) rotate(${rot*1.6}deg)`,opacity:0}],{duration:1500+Math.random()*700,easing:"cubic-bezier(.2,.7,.3,1)",fill:"forwards"}); }
@@ -328,6 +328,8 @@ function applyTheme(t){
   if($("inviteBtn")) $("inviteBtn").onclick=()=>{ if(!me){ toast(TX("קודם בוחרים מי אתם")); return; } inviteSheet(); };
   if($("siriBtn")) $("siriBtn").onclick=()=>{ if(!me){ toast(TX("קודם בוחרים מי אתם")); return; } siriHelp(); };
   if($("soundSeg")) seg($("soundSeg"),[["on",TX("🔔 צלילים")],["off",TX("🔕 בלי")]],v=>v===(load("trip-sound")==="off"?"off":"on"),v=>{ store("trip-sound",v); applyTheme(themePref()); if(v==="on") sound("coin"); });
+  /* the paper look is the default; the earlier one stays, a tap away (kept on this phone, the page opens again in it) */
+  if($("lookSeg")) seg($("lookSeg"),[["deep",TX("חדש · נייר")],["old",TX("הקודם")]],v=>v===(document.documentElement.dataset.look==="deep"?"deep":"old"),v=>{ if(v===(document.documentElement.dataset.look==="deep"?"deep":"old")) return; store("trip-look",v); location.reload(); });
   if($("themeSeg")) seg($("themeSeg"),[["auto",TX("🌅 אוטומטי")],["light",TX("☀️ בהיר")],["dark",TX("🌙 כהה")]],v=>v===themePref(),v=>applyTheme(v));
 }
 /* three places on the switch: ☀️ light · 🌅 automatic (by sunset where you are) · 🌙 dark. Tap a place, or tap to move on. */
@@ -629,11 +631,11 @@ function renderTicket(){
   if(canWrite){
     for(const d of mine){
       const row=document.createElement("div"); row.className="debt";
-      const b=document.createElement("button"); b.type="button"; b.className="btn settle"; b.textContent=TX("✓ סמנו ש")+nm(d.from)+" "+g.transferred(d.from)+(EN?" to ":TX(" ל"))+nm(d.to)+" "+fmt(d.amt,showCur);
+      const b=document.createElement("button"); b.type="button"; b.className="btn settle"; b.textContent=window.DEEP&&me ? DEEP.settleText(d) : TX("✓ סמנו ש")+nm(d.from)+" "+g.transferred(d.from)+(EN?" to ":TX(" ל"))+nm(d.to)+" "+fmt(d.amt,showCur);
       b.onclick=()=>{ buzz(6); payForm(row,d); };
       if(big(d)) b.classList.add("nudge");
       row.appendChild(b);
-      if(me&&d.to===me){ const q=document.createElement("button"); q.type="button"; q.className="btn small ask-pay"; q.textContent=TX("📩 לבקש מ")+nm(d.from); q.onclick=()=>{ buzz(6); payRequest(d); }; row.appendChild(q); }
+      if(me&&d.to===me){ const q=document.createElement("button"); q.type="button"; q.className="btn small ask-pay"; q.textContent=window.DEEP ? TX("לבקש") : TX("📩 לבקש מ")+nm(d.from); q.onclick=()=>{ buzz(6); payRequest(d); }; row.appendChild(q); }
       D.appendChild(row);
       b.dataset.share="• "+nm(d.from)+" "+(fem(d.from)?TX("צריכה"):TX("צריך"))+TX(" להעביר ל")+nm(d.to)+" "+fmt(d.amt,showCur);
     }
@@ -2120,7 +2122,8 @@ function jarAskMotion(){ if(JAR.motion) return; JAR.motion=true;
     if(Math.abs(nx-JAR.g.x)+Math.abs(ny-JAR.g.y)>.04){ JAR.g={x:nx,y:ny}; if(onScreen()) jarRun(); } },{passive:true});
   let lastShake=0; addEventListener("devicemotion",e=>{ const a=e.acceleration; if(!a) return; const m=Math.hypot(a.x||0,a.y||0,a.z||0); if(m>14&&Date.now()-lastShake>350&&onScreen()){ lastShake=Date.now(); jarShake(Math.min(2,m/14)); sound("coins"); buzz(6); } },{passive:true}); }
 let sfDay=null;   /* the day the "today" tab shows: null is today; an earlier day to see what it cost */
-let sfScope=(()=>{ try{ return localStorage.getItem("trip-sf")||"trip"; }catch(e){ return "trip"; } })();
+const SFK=window.DEEP?"trip-sf-new":"trip-sf";   /* the paper look opens on today */
+let sfScope=(()=>{ const d=window.DEEP?"day":"trip"; try{ return localStorage.getItem(SFK)||d; }catch(e){ return d; } })();
 function sfDays(scope){
   const td=todayStr(); if(scope==="day") return 1;
   const st=tripStart(); const from= scope==="month" ? (st&&st.slice(0,7)===td.slice(0,7)&&st>td.slice(0,7)+"-01" ? st : td.slice(0,7)+"-01") : st;
@@ -2142,14 +2145,14 @@ function renderSofar(){
   const ctry= onTripNow&&!S.home&&CTRY[S.localCur] ? S.localCur : "", ctryName= ctry ? CTRY[ctry].split(" ").slice(1).join(" ") : "";
   let place=load("trip-sf-place")||"town"; if(place==="town"&&!town) place="country"; if(place==="country"&&!ctry) place="town";
   const here= place==="town" ? town : ctryName;
-  const tabs=[["trip",TX("הטיול")],...(town||ctry?[["town",TX("היעד")]]:[]),["month",TX("החודש")],["day",TX("היום")]];
+  const tabs=[["trip",TX("הטיול")],...(town||ctry?[["town",TX("היעד")]]:[]),["month",TX("החודש")],["day",TX("היום")]]; if(window.DEEP) tabs.sort((a,b)=>["day","month","town","trip"].indexOf(a[0])-["day","month","town","trip"].indexOf(b[0]));
   /* the saved choice stays; until the places have loaded the card shows the trip */
   const scope= sfScope==="town"&&!here ? "trip" : sfScope;
   /* the day tab can go back: yesterday, last week, any day of the trip. An earlier day never looks like today:
      the tab shows its date, the card turns amber and says "not today"; going to another tab or back into the app returns to today */
   const dayMin=tripStart()||"", dayX= sfDay&&sfDay<td&&(!dayMin||sfDay>=dayMin) ? sfDay : td, past=dayX!==td;
   const dm=x=>{ const [,m,d]=x.split("-"); return +d+"."+(+m); };
-  seg($("sfSeg"),tabs.map(t=>t[0]==="day"&&past?["day","📅 "+dm(dayX)]:t),v=>v===scope,v=>{ if(v!==sfScope) sfDay=null; sfScope=v; try{ localStorage.setItem("trip-sf",v); }catch(e){} renderSofar(); });
+  seg($("sfSeg"),tabs.map(t=>t[0]==="day"&&past?["day","📅 "+dm(dayX)]:t),v=>v===scope,v=>{ if(v!==sfScope) sfDay=null; sfScope=v; try{ localStorage.setItem(SFK,v); }catch(e){} renderSofar(); });
   box.classList.toggle("past",scope==="day"&&past);
   { const nav=$("sfDay"); nav.hidden= scope!=="day";
     if(scope==="day"){ const go=d=>{ buzz(4); sfDay= !d||d>=td ? null : d; renderSofar(); };
@@ -2263,7 +2266,8 @@ function renderSofar(){
     cell(own,TX("לבד"),"#14B8A6"); cell(tog,TX("ביחד"),"linear-gradient(135deg,#6C4BFF,#FF4D8D)");
     avgCell(all,f=>SP.filter(f).reduce((a,it)=>a+V(it),0)+SMS.filter(f).reduce((a,it)=>a+V(it),0));
   }
-  try{ renderJar(scope==="day"&&!preTrip,jarSpent,jarAvg,dayX); }catch(e){ console.error(e); }
+  if(window.DEEP){ const own=acct&&acctFor===me; try{ DEEP.sofar({personal,scope,past,today:td,day:dayX,ym,here,scopeWord,days,shared:SI.filter(it=>it.kind!=="transfer"),mine:own?spreadAll(PT()):null,part:me?SMS:[],inScope,onTrip,pre,preTrip,pDays:preTrip?prepDays:sfDays("trip")}); }catch(e){ console.error(e); } }
+  else try{ renderJar(scope==="day"&&!preTrip,jarSpent,jarAvg,dayX); }catch(e){ console.error(e); }
   /* a tap on the note lists what was left out and why, so a gap is never a mystery */
   { const sub=$("sfSub"); let n=sub.parentNode.querySelector(".sf-left"); if(!leftOut.length){ if(n) n.remove(); }
     else { if(!n){ n=document.createElement("button"); n.type="button"; n.className="sf-left"; sub.after(n); }
@@ -2320,7 +2324,7 @@ function renderAll(){
   else if(view==="personal"&&me){ renderPersonal(); }
   else { renderTicket(); renderConv(); renderForm(); renderLedger(); renderLater(); }
   /* shared screen: the balance ("who owes whom") comes first, right under the trip card, and the spending summary after it */
-  { const t=$("ticket"), sf=$("sofar"), lb=$("laterBox"); if(view==="shared"&&!sf.hidden){ if(lb){ if(t.nextElementSibling!==lb||lb.nextElementSibling!==sf){ sf.before(t); t.after(lb); } } else if(t.nextElementSibling!==sf) sf.before(t); } else if(t.parentNode!==$("viewShared")) $("viewShared").prepend(t);
+  if(!window.DEEP){ const t=$("ticket"), sf=$("sofar"), lb=$("laterBox"); if(view==="shared"&&!sf.hidden){ if(lb){ if(t.nextElementSibling!==lb||lb.nextElementSibling!==sf){ sf.before(t); t.after(lb); } } else if(t.nextElementSibling!==sf) sf.before(t); } else if(t.parentNode!==$("viewShared")) $("viewShared").prepend(t);
     /* what is still to pay sits right under the balance */
     if(lb&&t.parentNode===$("viewShared")&&t.nextElementSibling!==lb) t.after(lb); }
   $("form").hidden=!canWrite || !$("addSlot").contains($("form"));
@@ -2330,7 +2334,14 @@ function renderAll(){
   $("pForm").hidden=!$("addSlot").contains($("pForm"));
   renderRecent();
   if(!$("setSheet").hidden) renderSettings();
+  if(window.DEEP) DEEP.after();
 }
+/* the paper look (deep/deep.js) draws from the same numbers: it reads through these and never writes by itself */
+if(window.DEEP) DEEP.api={$,S:()=>S,me:()=>me,view:()=>view,loaded:()=>loaded,canWrite:()=>canWrite,compute,fmt,conv,showCur:()=>showCur,setShow,openCurPicker,CUR,CTRY,TX,EN,LOC,buzz,nm,fem,active,
+  spend,spreadAll,PT:()=>PT(),PERS:()=>P,acctOpen:()=>!!(acct&&acctFor===me),myShareItems,sharesOf,paidShare,payName,cashBalances:()=>cashBalances(),budgetCalc:()=>budgetCalc(),runwayCalc:r=>runwayCalc(r),
+  visaInfo:c=>visaInfo(c),tripStart:()=>tripStart(),todayStr,dayAdd:(a,b)=>dayAdd(a,b),daysBetween:(a,b)=>daysBetween(a,b),tripStops:()=>tripStops(),stayDays:x=>stayDays(x),dayEstimate:(a,b,c)=>dayEstimate(a,b,c),
+  catNorm,guessCat,CATS,CATNAME,catKey,catName,goView:v=>goView(v),openAdd:k=>openAdd(k),voiceFill:(k,x)=>voiceFill(k,x),openSheet,closeSheet,fillAcct:()=>fillAcct(),goSettle:()=>goSettle(),themePref,applyTheme,isDark,
+  prepLoc:it=>locOf(it)==="prep",shortDate,monthName,curTrip:()=>curTrip,redraw:()=>renderAll()};
 
 /* ---- writes ---- */
 async function run(fn){
@@ -2880,29 +2891,30 @@ function drawCountryNames(g,c){ const W=g.W, H=g.H;
       for(const [dx,dy] of tries){ const X=x+dx, Y=y+dy, bx={x0:X-w/2-3,x1:X+w/2+3,y0:Y-fs/2-2,y1:Y+fs/2+2};
         if(bx.x0<2||bx.x1>W-2||bx.y0<2||bx.y1>H-2||Math.hypot(Math.max(Math.abs(bx.x0-g.cx),Math.abs(bx.x1-g.cx)),Math.abs(Y-g.cy))>g.R*.97) continue;
         if(boxes.some(o=>!(bx.x1<o.x0||bx.x0>o.x1||bx.y1<o.y0||bx.y0>o.y1))) continue; boxes.push(bx);
-        c.lineWidth=3; c.strokeStyle="rgba(235,255,245,.75)"; c.strokeText(nm,X,Y); c.fillStyle= mine ? "rgba(120,20,70,.8)" : "rgba(25,55,85,.72)"; c.fillText(nm,X,Y); break; } }
+        c.lineWidth=3; const nz=window.DEEP&&!DEEP.globe().day; c.strokeStyle= nz ? "rgba(34,19,42,.8)" : "rgba(235,255,245,.75)"; c.strokeText(nm,X,Y); c.fillStyle= nz ? (mine?"#FFC79B":"#FCEFDD") : mine ? "rgba(120,20,70,.8)" : "rgba(25,55,85,.72)"; c.fillText(nm,X,Y); break; } }
     c.textBaseline="alphabetic"; }
 }
 function drawGlobe(g){
   g=g||GLOBE; if(!g||!g.cv.isConnected) return; const c=g.ctx, W=g.W, H=g.H; c.clearRect(0,0,W,H);
-  const hot=g.mode==="mine"?"#14C9A5":"#FF4D8D", gold="#FFC93C";
-  const bg=c.createLinearGradient(0,0,0,H); bg.addColorStop(0,"#120B33"); bg.addColorStop(1,"#241455"); c.fillStyle=bg; c.fillRect(0,0,W,H);
+  /* the paper look has its own sea and land */
+  const Z=window.DEEP?DEEP.globe():null, day=Z&&Z.day, hot= Z ? (g.mode==="mine"?"#7DB5AC":"#F2894A") : g.mode==="mine"?"#14C9A5":"#FF4D8D", gold= Z?"#E8B85A":"#FFC93C";
+  const bg=c.createLinearGradient(0,0,0,H); bg.addColorStop(0,Z?Z.bg0:"#120B33"); bg.addColorStop(1,Z?Z.bg1:"#241455"); c.fillStyle=bg; c.fillRect(0,0,W,H);
   if(!g.stars){ g.stars=[]; for(let i=0;i<70;i++) g.stars.push([Math.random()*W,Math.random()*H,Math.random()*1.3+.2,Math.random()*.6+.2]); }
-  for(const [x,y,r,a] of g.stars){ c.globalAlpha=a; c.fillStyle="#fff"; c.beginPath(); c.arc(x,y,r,0,7); c.fill(); } c.globalAlpha=1;
-  const glow=c.createRadialGradient(g.cx,g.cy,g.R*.95,g.cx,g.cy,g.R*1.16); glow.addColorStop(0,"rgba(120,160,255,.55)"); glow.addColorStop(1,"rgba(120,160,255,0)");
+  for(const [x,y,r,a] of day?[]:g.stars){ c.globalAlpha=a; c.fillStyle="#fff"; c.beginPath(); c.arc(x,y,r,0,7); c.fill(); } c.globalAlpha=1;
+  const glow=c.createRadialGradient(g.cx,g.cy,g.R*.95,g.cx,g.cy,g.R*1.16); glow.addColorStop(0,Z?Z.glow+",.5)":"rgba(120,160,255,.55)"); glow.addColorStop(1,Z?Z.glow+",0)":"rgba(120,160,255,0)");
   c.fillStyle=glow; c.beginPath(); c.arc(g.cx,g.cy,Math.min(g.R*1.16,Math.hypot(W,H)),0,7); c.fill();
-  const sea=c.createRadialGradient(g.cx-g.R*.35,g.cy-g.R*.45,g.R*.05,g.cx,g.cy,g.R); sea.addColorStop(0,"#3E7BE0"); sea.addColorStop(.6,"#1F4FB8"); sea.addColorStop(1,"#122E7A");
+  const sea=c.createRadialGradient(g.cx-g.R*.35,g.cy-g.R*.45,g.R*.05,g.cx,g.cy,g.R); if(Z) Z.sea.forEach((k,i)=>sea.addColorStop(i/2,k)); else { sea.addColorStop(0,"#3E7BE0"); sea.addColorStop(.6,"#1F4FB8"); sea.addColorStop(1,"#122E7A"); }
   c.save(); c.beginPath(); c.arc(g.cx,g.cy,g.R,0,7); c.fillStyle=sea; c.fill(); c.clip();
   c.strokeStyle="rgba(255,255,255,.10)"; c.lineWidth=1; const step=g.R>2500?2:g.R>900?5:15;
   for(let lon=-180;lon<180;lon+=step){ c.beginPath(); let on=false; for(let lat=-85;lat<=85;lat+=2.5){ const [x,y,v]=gproj(g,lon,lat); if(v){ on?c.lineTo(x,y):c.moveTo(x,y); on=true; } else on=false; } c.stroke(); }
   for(let lat=-75;lat<=75;lat+=step){ c.beginPath(); let on=false; for(let lon=-180;lon<=180;lon+=2.5){ const [x,y,v]=gproj(g,lon,lat); if(v){ on?c.lineTo(x,y):c.moveTo(x,y); on=true; } else on=false; } c.stroke(); }
   const view=Math.min(90,Math.asin(Math.min(1,Math.hypot(W,H)/2/g.R))/D2R+2);
-  const land=c.createLinearGradient(0,g.cy-g.R,0,g.cy+g.R); land.addColorStop(0,"#B9F0D2"); land.addColorStop(1,"#7DD8B0");
+  const land=c.createLinearGradient(0,g.cy-g.R,0,g.cy+g.R); land.addColorStop(0,Z?Z.land[0]:"#B9F0D2"); land.addColorStop(1,Z?Z.land[1]:"#7DD8B0");
   c.fillStyle=land; c.strokeStyle="rgba(255,255,255,.45)"; c.lineWidth=.8;
   for(const r of g.rings){ if(angDist(g.lon,g.lat,r.c[0],r.c[1])-r.r>view) continue;
     c.beginPath(); if(landPath(c,g,r)){ c.fill(); c.stroke(); } }
   /* borders: thin lines between countries */
-  c.strokeStyle="rgba(40,70,110,.42)"; c.lineWidth=g.R>2000?1.1:.8; c.setLineDash(g.R>1500?[]:[3,2]); c.beginPath();
+  c.strokeStyle=Z?"rgba(110,60,60,.4)":"rgba(40,70,110,.42)"; c.lineWidth=g.R>2000?1.1:.8; c.setLineDash(g.R>1500?[]:[3,2]); c.beginPath();
   for(const b of borderLines()){ if(angDist(g.lon,g.lat,b.c[0],b.c[1])-b.r>view) continue; let on=false;
     for(let i=0;i<b.lon.length;i++){ const [x,y,v]=gproj(g,b.lon[i],b.lat[i]); if(v){ on?c.lineTo(x,y):c.moveTo(x,y); on=true; } else on=false; } }
   c.stroke(); c.setLineDash([]);
@@ -2914,12 +2926,12 @@ function drawGlobe(g){
     for(let i=1;i<L.length&&drawn>0;i++,drawn--){ const a=L[i-1], b=L[i], part=Math.min(1,drawn), pts=[]; for(let k=0;k<=24;k++) pts.push(gc({lat:a.lat,lng:a.lng},{lat:b.lat,lng:b.lng},k/24));
       const A0=gproj(g,pts[0][0],pts[0][1]), B0=gproj(g,pts[24][0],pts[24][1]), hmax=Math.min(30,Math.hypot(A0[0]-B0[0],A0[1]-B0[1])*.2), m=Math.max(1,Math.round(part*24));
       c.beginPath(); for(let k=0;k<=m;k++){ const [x,y]=gproj(g,pts[k][0],pts[k][1]); const lift=Math.sin(k/24*Math.PI)*hmax; k?c.lineTo(x,y-lift):c.moveTo(x,y-lift); }
-      c.strokeStyle=g.mode==="mine"?"rgba(20,201,165,.35)":"rgba(255,77,141,.35)"; c.lineWidth=9; c.stroke(); c.strokeStyle=hot; c.lineWidth=3; c.stroke(); } }
+      c.strokeStyle=Z?hot+"59":g.mode==="mine"?"rgba(20,201,165,.35)":"rgba(255,77,141,.35)"; c.lineWidth=9; c.stroke(); c.strokeStyle=hot; c.lineWidth=3; c.stroke(); } }
   const T=g.towns, maxS=Math.max(1,...T.map(t=>t.spent)); g.hits=[];
   const nowName=(L.find(l=>l.last)||{}).name;
   const P2=[]; for(const t of T){ const [x,y,v]=gproj(g,t.lng,t.lat); if(!v) continue; P2.push({t,x,y,r:7+Math.sqrt(t.spent/maxS)*9,now:t.name===nowName}); }
   if(g.draw<1) P2.forEach(p=>{ const i=L.findIndex(l=>l.name===p.t.name); if(i>0&&g.draw<i/(L.length-1)-0.001) p.hide=true; });
-  for(const p of P2){ if(p.hide) continue; const pulse=c.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*2.2); pulse.addColorStop(0,p.now?"rgba(255,201,60,.55)":"rgba(255,77,141,.45)"); pulse.addColorStop(1,"rgba(255,77,141,0)");
+  for(const p of P2){ if(p.hide) continue; const pulse=c.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*2.2); pulse.addColorStop(0,Z?hot+"73":p.now?"rgba(255,201,60,.55)":"rgba(255,77,141,.45)"); pulse.addColorStop(1,Z?hot+"00":"rgba(255,77,141,0)");
     c.fillStyle=pulse; c.beginPath(); c.arc(p.x,p.y,p.r*2.2,0,7); c.fill();
     c.beginPath(); c.arc(p.x,p.y,p.r,0,7); c.fillStyle=p.now?gold:hot; c.fill(); c.lineWidth=3; c.strokeStyle="#fff"; c.stroke();
     g.hits.push({x:p.x,y:p.y,r:Math.max(22,p.r+10),t:p.t}); }
@@ -2930,7 +2942,7 @@ function drawGlobe(g){
       if(b.x0<2||b.x1>W-2||b.y0<44||b.y1>H-2||taken.some(o=>!(b.x1<o.x0||b.x0>o.x1||b.y1<o.y0||b.y0>o.y1))) continue; taken.push(b);
       c.fillStyle="rgba(255,255,255,.95)"; roundRect(c,b.x0,b.y0,w,32,11); c.fill();
       c.fillStyle="#1E1640"; c.font="800 12.5px Assistant, system-ui, sans-serif"; c.fillText(PL(t.name),lx,ly+14);
-      c.fillStyle=g.mode==="mine"?"#0E9F7E":hot; c.font="800 11.5px Assistant, system-ui, sans-serif"; c.fillText(amt,lx,ly+27);
+      c.fillStyle=Z?"#A03C12":g.mode==="mine"?"#0E9F7E":hot; c.font="800 11.5px Assistant, system-ui, sans-serif"; c.fillText(amt,lx,ly+27);
       g.hits.push({x:lx,y:ly+16,r:Math.max(24,w/2),t}); break; } }
   c.save(); c.beginPath(); c.arc(g.cx,g.cy,g.R,0,7); c.clip(); drawCountryNames(g,c); c.restore();
   if(g.pin&&(g.pick||g.pinShow)){ const [x,y,v]=gproj(g,g.pin[0],g.pin[1]); if(v){ c.strokeStyle="#FFC93C"; c.lineWidth=2.5; c.beginPath(); c.arc(x,y,11,0,7); c.moveTo(x-17,y); c.lineTo(x+17,y); c.moveTo(x,y-17); c.lineTo(x,y+17); c.stroke(); } }
@@ -4678,13 +4690,13 @@ function renderBudget(){
   money($("budLeft"),r.left,r.cur,"budLeft");
   { const W=worthCalc(r), box=$("budWorth"), has=W.cash.length||W.depW>0.004; box.hidden=!has; 
     if(has){ money($("wTotal"),W.total,W.cur,"wTotal");
-      const COL=["#14B8A6","#F59E0B","#EC4899","#3B82F6","#8B5CF6"], pos=[[TX("🏦 בבנק"),Math.max(0,W.bank),"#6C4BFF"],...W.cash.filter(x=>x.w>0).map((x,i)=>["💵 "+CUR[x.c].name,x.w,COL[i%COL.length]]),...(W.depW>0.004?[[TX("🔒 פיקדון"),W.depW,"#94A3B8"]]:[])];
+      const BK=window.DEEP?"#F2894A":"#6C4BFF", COL=window.DEEP?["#7DB5AC","#E8B85A","#E08A9C","#8FAACB","#B695C9"]:["#14B8A6","#F59E0B","#EC4899","#3B82F6","#8B5CF6"], pos=[[TX("🏦 בבנק"),Math.max(0,W.bank),BK],...W.cash.filter(x=>x.w>0).map((x,i)=>["💵 "+CUR[x.c].name,x.w,COL[i%COL.length]]),...(W.depW>0.004?[[TX("🔒 פיקדון"),W.depW,"#94A3B8"]]:[])];
       const sum=pos.reduce((a,x)=>a+x[1],0)||1, bar=$("wBar"); bar.innerHTML="";
       for(const [,v,col] of pos){ const i=document.createElement("i"); i.style.width=(v/sum*100)+"%"; i.style.background=col; bar.appendChild(i); }
       const P=$("wParts"); P.innerHTML="";
       const line=(label,col,val,sub)=>{ const d=document.createElement("div"); const a=document.createElement("span"); const sw=document.createElement("i"); sw.className="sw"; sw.style.background=col; a.append(sw,label);
         const b=document.createElement("b"); b.className="num"; b.textContent=val; if(sub){ const sm=document.createElement("small"); sm.textContent=sub; b.appendChild(sm); } d.append(a,b); P.appendChild(d); };
-      line(TX("🏦 בבנק"),"#6C4BFF",fmt(W.bank,W.cur));
+      line(TX("🏦 בבנק"),BK,fmt(W.bank,W.cur));
       W.cash.forEach((x,i)=>line(TX("💵 מזומן · ")+CUR[x.c].name,x.w>0?COL[i%COL.length]:"var(--bad)",fmt(x.v,x.c), x.c!==W.cur?"≈ "+fmt(x.w,W.cur):""));
       if(W.depW>0.004) line(TX("🔒 פיקדונות שמחכים לך"),"#94A3B8",fmt(W.depW,W.cur),depOpen().map(d=>(d.x.note||TX("פיקדון"))+" "+fmt(d.left,d.x.cur)).join(" · "));
       $("wNote").textContent=TX("המזומן לפי הארנק, בשער של היום")+(S.fx.at?" ("+new Date(S.fx.at).toLocaleTimeString(LOC,{hour:"2-digit",minute:"2-digit"})+")":"")+TX(". השווי משתנה עם השער.");
@@ -4777,7 +4789,7 @@ function backupAge(){ const t=+load("trip-backup")||0; return t? Math.floor((Dat
 function backupText(){ const d=backupAge(); return d===null ? TX("עוד לא נעשה") : d===0 ? TX("היום ✓") : d===1 ? TX("אתמול") : TX("לפני ")+d+TX(" ימים"); }
 function renderBackup(){ const d=backupAge(), due= d===null||d>=7, el=$("backupState");
   if(el){ el.textContent=(due?"⚠️ ":"✓ ")+TX("גיבוי אחרון: ")+backupText()+(due?TX(". מומלץ פעם בשבוע."):""); el.classList.toggle("due",due); }
-  if($("acctBackup")){ $("acctBackup").textContent=backupText(); $("acctBackup").style.color= due?"#b45309":""; } }
+  if($("acctBackup")){ $("acctBackup").textContent=backupText(); $("acctBackup").style.color= due?(window.DEEP?"var(--brand)":"#b45309"):""; } }
 function quickUrl(kind){ return PAGE_URL+"?u="+encodeURIComponent(me)+"&add="+(kind==="me"?"me":"1")+keyHash(); }
 function fillAcct(){ try{ renderMedals(); }catch(e){}
   const f=fem(me), open=!!(acct&&acctFor===me), hasPw=!!person(me)?.vk;

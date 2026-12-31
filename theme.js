@@ -14,3 +14,5 @@ try{ const qa=new URLSearchParams(location.search).get("add"); if(qa==="1"||qa==
   set('meta[name="theme-color"]',"content",me?"#14B8A6":"#FF8F4F");
   document.documentElement.dataset.quick=me?"me":"1";
 } }catch(e){}
+/* the look: paper by default, "old" when chosen in settings. A phone too old for it gets the earlier one */
+try{ if(localStorage.getItem("trip-look")!=="old"&&window.CSS&&CSS.supports("selector(&)")) document.documentElement.dataset.look="deep"; }catch(e){}

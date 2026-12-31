@@ -141,3 +141,5 @@
 - 2026-12-31: A widget entry can carry what it was for (an optional last field of #pad=); it becomes the expense's name in the list to check
 - 2026-12-31: An expense that came from the widget wears a small mark in the list; a tap explains that its name is from a ready-made list and leads to changing it
 - 2026-12-31: Expenses from the widget that were noted before a wallet count ask, once for each count, whether the count stays, so they do not leave the wallet twice; the list no longer asks to clear the notebook (the widget empties it by itself)
+
+- 31.12: עיצוב "נייר" חדש (תיקיית `deep/`), ברירת המחדל לכולם. בהגדרות, "עיצוב": חדש / הקודם, נשמר לכל טלפון בנפרד. שכבה מעל אותם נתונים וחישובים: `deep.js` רק מצייר, `app.js` מחשב ושומר. נוסף חיפוש ושאלות (מחושב בטלפון).

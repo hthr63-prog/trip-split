@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://*.googleapis.com https://cdn.jsdelivr.net https://api.coinbase.com https://ntfy.sh; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://firestore.googleapis.com https://*.googleapis.com https://cdn.jsdelivr.net https://api.coinbase.com https://ntfy.sh; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#6C4BFF">
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261231045635"></script>
+<script src="theme.js?v=20261231085122"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -1339,6 +1339,7 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 .acct-set b{grid-area:go;color:var(--brand);font-size:1.2rem}
 .worth-note.partners{display:block;margin-top:4px}
 </style>
+<link rel="stylesheet" href="deep/deep.css?v=20261231085122">
 </head>
 <body>
 <div class="wrap" id="app">
@@ -1941,6 +1942,8 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
     <div class="sec">
       <h3>עיצוב</h3>
+      <div class="hint">אותם נתונים בשני העיצובים. הבחירה נשמרת בטלפון הזה בלבד.</div>
+      <div class="seg" id="lookSeg"></div>
       <div class="seg" id="themeSeg"></div>
       <div class="seg" id="soundSeg" style="margin-top:8px"></div>
       <button class="btn small" id="tourBtn" type="button" style="margin-top:8px">👋 סיור קצר באפליקציה</button>
@@ -2048,12 +2051,14 @@ html[data-theme=dark] .sync-dot[data-st=off]{color:#FBBF24}
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261231045635">
-<script src="config.js?v=20261231045635"></script>
-<script src="i18n.js?v=20261231045635"></script>
-<script src="motion.js?v=20261231045635"></script>
-<script src="fx.js?v=20261231045635"></script>
-<script src="cinema.js?v=20261231045635"></script>
-<script src="app.js?v=20261231045635"></script>
+<meta name="app-v" content="20261231085122">
+<script src="config.js?v=20261231085122"></script>
+<script src="i18n.js?v=20261231085122"></script>
+<script src="motion.js?v=20261231085122"></script>
+<script src="fx.js?v=20261231085122"></script>
+<script src="cinema.js?v=20261231085122"></script>
+<script src="deep/icons.js?v=20261231085122"></script>
+<script src="deep/deep.js?v=20261231085122"></script>
+<script src="app.js?v=20261231085122"></script>
 </body>
 </html>
