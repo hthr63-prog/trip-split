@@ -101,7 +101,7 @@ background:var(--bg);overflow-x:clip;
 & #dPace{display:grid;gap:7px;&:empty{display:none}& p{margin:0;line-height:1.7}& small{font-size:15px;color:var(--muted)}
  & .dbg{font-style:normal;display:inline-block;font-weight:600;font-size:15px;padding:1px 9px;border-radius:9px 8px 10px 8px;background:var(--surface-2);line-height:1.7}
  & .dbg.up{background:color-mix(in srgb,var(--or) 34%,var(--surface));color:color-mix(in srgb,var(--brand) 60%,var(--ink))}& .dbg.dn{background:color-mix(in srgb,#7DB5AC 34%,var(--surface))}
- & .dboth{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-2);border-radius:17px 15px 18px 14px;padding:13px 16px;margin-top:6px;& div{min-width:0;display:grid}& div b{font-weight:600}&>b{font-size:24px;font-weight:600}}}
+ & .dtwo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;& div{background:var(--surface-2);border-radius:17px 15px 18px 14px;padding:11px 16px;display:grid;min-width:0}& span{font-size:15px;color:var(--muted)}& b{font-size:22px;font-weight:600}}}
 & .sf-bar{height:12px;gap:3px;background:none;order:0;& i{border-radius:4px}& i:first-child{background:var(--you)}& i:last-child{background:var(--rose)}}
 & .sf-left,& .sf-budget{background:var(--surface-2);border:0;border-radius:15px}& .sf-budget{--bud:var(--or)}& .sf-budget .bar{height:12px;border-radius:5px;background:var(--well);& i{border-radius:4px 0 0 4px}}
 /* the list */
@@ -118,6 +118,12 @@ background:var(--bg);overflow-x:clip;
 & .note-badge{border:0;background:var(--surface-2);font-weight:600;border-radius:8px}& .note-badge.new{background:var(--or);color:var(--dk)}
 & .swipe .sw-bg{border-radius:14px}
 & .dayfold,& .monthfold{border:0;border-radius:0;background:none;box-shadow:none;padding:9px 0;min-height:60px;border-top:1px solid var(--line);& b{font-weight:600!important;font-size:17px!important}& .df-go{font-size:17px;font-weight:600}& .df-ch .dic{width:16px;height:16px;margin:0}}
+& .monthfold.wk .df-tx b{font-variant-numeric:tabular-nums}& .dayfold small{display:flex;align-items:center;gap:7px}& .df-ch{transition:transform .25s}& .monthfold.on+.day{margin-top:0}
+& .dminis{display:inline-flex;gap:3px;& i{display:grid;place-items:center;width:22px;height:22px;border-radius:7px 8px 6px 8px;background:var(--c,var(--c3));color:#24121F;&:not([data-k]){background:var(--c3);color:var(--ink)}& .dic{width:14px;height:14px;margin:0;padding:0;filter:none}}}
+/* an expense is one short row; a tap opens the rest of it */
+& .row.tappable:not(.open){align-items:center;min-height:62px;& .main .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}& .main .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}& .r>.m,& .ms:nth-child(n+4){display:none}}
+& .row.feer{align-items:center;min-height:62px;& .r>.m{display:none}& .cattile .dic{background:var(--c3)}}
+& .monthfold.on{background-color:var(--surface-2);border-radius:14px;border-color:transparent;padding-inline:12px;margin-top:6px}
 & .day:has(>.dayfold)+.day:has(>.dayfold){border:0}& .day.fold:not(.shut) .dayfold{background:none}& .day+.day:has(>.dayfold){border:0}
 & #viewStats>.actions{margin:0;& .seg{flex:1}}& #weekBtn{align-self:stretch!important;min-height:52px;background:var(--rose);color:#2A1118;box-shadow:0 4px 0 color-mix(in srgb,var(--rose) 65%,#33182F)}
 & .dled .seg:not(.cashacts){width:100%}&[data-dv=shared] #sfBar{display:none}& .amtpct b{font-weight:600}& .cats b,& .cats .num{font-weight:600}

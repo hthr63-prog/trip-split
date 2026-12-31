@@ -944,27 +944,35 @@ function groupDays(list){ const m=new Map(); for(const it of list){ const a=m.ge
 function autoDay(list){ const t=todayStr(); return list.some(it=>it.date===t)||!list.length ? t : list[0].date; }
 function isOpen(k,key,def){ const v=FOLD[k].get(key); return v===undefined?def:v; }
 function foldState(list,k){ const a=autoDay(list), tm=todayStr().slice(0,7);
-  return { day:d=>d===todayStr()||isOpen(k,"d"+d,d===a), month:m=>isOpen(k,"m"+m,m===tm||m===a.slice(0,7)) }; }
+  return { day:d=>d===todayStr()&&!window.DEEP||isOpen(k,"d"+d,d===a), month:m=>isOpen(k,"m"+m,m===tm||m===a.slice(0,7)) }; }
 /* one line for a whole past month: name, how many days and expenses, the total; tap to see its days */
-function monthFold(L,ym,items,open,k,redraw,sum){
+/* the new look: today and the two days before it stand on their own; the rest of this month folds into a line a week.
+   Gives, for a date, its week (a key and every row in it), or null for a day that stands alone */
+function weekFolds(list){ const m=new Map(); if(!window.DEEP) return m; const td=todayStr(), tm=td.slice(0,7);
+  const days=[...new Set(list.map(x=>x.date||""))].filter(d=>d.slice(0,7)===tm&&d<td).slice(2), wk=new Map();
+  for(const d of days){ const s=dayAdd(d,-new Date(d+"T12:00").getDay()); (wk.get(s)||wk.set(s,[]).get(s)).push(d); }
+  for(const [s,ds] of wk) if(ds.length>1){ const o={key:"w"+s,items:list.filter(x=>ds.includes(x.date)),from:ds[ds.length-1],to:ds[0]}; ds.forEach(d=>m.set(d,o)); } return m; }
+function weekName(w){ const f=(d,o)=>new Date(d+"T12:00").toLocaleDateString(LOC,o), a=+w.from.slice(8), b=+w.to.slice(8); return EN ? f(w.from,{month:"long"})+" "+a+"–"+b : a+"–"+b+" "+f(w.to,{day:"numeric",month:"long"}).replace(/^\d+\s*/,""); }
+function monthFold(L,ym,items,open,k,redraw,sum,wk){
   const b=document.createElement("button"); b.type="button"; b.className="monthfold"+(open?" on":""); b.setAttribute("aria-expanded",String(open));
-  const n=items.filter(it=>it.kind!=="transfer"&&!it._vpart).length, days=new Set(items.map(it=>it.date)).size;
-  const tx=document.createElement("span"); tx.className="df-tx"; const t=document.createElement("b"); t.textContent="🗓️ "+monthName(ym,true);
+  const n=items.filter(it=>it.kind!=="transfer"&&!it._vpart&&!it._fee).length, days=new Set(items.map(it=>it.date)).size;
+  const tx=document.createElement("span"); tx.className="df-tx"; const t=document.createElement("b"); t.textContent= wk ? weekName(wk) : "🗓️ "+monthName(ym,true); if(wk) b.classList.add("wk");
   const sub=document.createElement("small"); sub.textContent=(days===1?TX("יום אחד"):days+TX(" ימים"))+" · "+(n===1?TX("הוצאה אחת"):n+TX(" הוצאות")); tx.append(t,sub);
   const c=document.createElement("span"); c.className="df-go num"; c.textContent=sum>0?fmt(sum,showCur):"";
   const ch=document.createElement("i"); ch.className="df-ch"; ch.setAttribute("aria-hidden","true"); ch.textContent="▾";
-  b.dataset.ym=ym;
-  b.append(tx,c,ch); b.onclick=()=>{ buzz(5); FOLD[k].set("m"+ym,!open); window.__deck=!open; redraw(); if(!open&&window.Cinema) Cinema.opened(k==="shared"?"ledger":"pLedger","m",ym); }; L.appendChild(b);
+  b.dataset.ym= wk ? wk.key : ym;
+  b.append(tx,c,ch); b.onclick=()=>{ buzz(5); FOLD[k].set(wk?wk.key:"m"+ym,!open); window.__deck=!open; redraw(); if(!open&&window.Cinema) Cinema.opened(k==="shared"?"ledger":"pLedger","m",wk?wk.key:ym); }; L.appendChild(b);
 }
 function dayFold(box,h,date,items,open,k,redraw){
   box.classList.add("fold"); box.classList.toggle("shut",!open);
-  if(date===todayStr()) return;
+  if(date===todayStr()&&!window.DEEP) return;
   /* one compact line replaces the day title: date and what was in it on the right, the day's total and ▾ on the left */
   const sum=document.createElement("button"); sum.type="button"; sum.className="dayfold"; sum.setAttribute("aria-expanded",String(open));
-  const n=(items||[]).filter(it=>it.kind!=="transfer"&&!it._vpart).length, tr=(items||[]).filter(it=>it.kind==="transfer").length;
+  const n=(items||[]).filter(it=>it.kind!=="transfer"&&!it._vpart&&!it._fee).length, fee=(items||[]).some(it=>it._fee), tr=(items||[]).filter(it=>it.kind==="transfer").length;
   const tx=document.createElement("span"); tx.className="df-tx";
   const d=document.createElement("b"); d.textContent=h.firstChild?h.firstChild.textContent:date;
-  const sub=document.createElement("small"); sub.textContent=[...new Set((items||[]).map(catEmoji))].slice(0,5).join(" ")+"  "+(n===1?TX("הוצאה אחת"):n+TX(" הוצאות"))+(tr?" · "+(tr===1?TX("העברה"):tr+TX(" העברות")):"");
+  const sub=document.createElement("small"); sub.textContent=[...new Set((items||[]).map(catEmoji))].slice(0,5).join(" ")+"  "+(!n&&(fee||tr)?"":n===1?TX("הוצאה אחת"):n+TX(" הוצאות"))+(fee?(n?" · ":"")+TX("עמלות"):"")+(tr?" · "+(tr===1?TX("העברה"):tr+TX(" העברות")):"");
+  if(window.DEEP&&DEEP.mini) sub.prepend(DEEP.mini(items||[]));
   tx.append(d,sub);
   const c=document.createElement("span"); c.className="df-go num"; c.textContent=((h.querySelector(".daysum")||{}).textContent||"").replace(/^סה״כ /,"");
   const ch=document.createElement("i"); ch.className="df-ch"; ch.setAttribute("aria-hidden","true"); ch.textContent="▾";
@@ -989,9 +997,9 @@ function renderLedger_(){
     if(loaded&&!q&&!S.items.length){ richEmpty(e,"🧳",TX("עוד אין הוצאות בטיול"),TX("הקפה הראשון, המונית מהשדה, הכול מתחיל כאן."),TX("➕ הוצאה ראשונה"),openAdd); }
     else { e.className="empty"; e.textContent=!loaded?"":q?TX("לא נמצאה הוצאה שמתאימה לחיפוש"):TX("אין הוצאות בסינון הזה"); }
     L.appendChild(e); return; }
-  let curDay=null, box=null, skip=false, curMon=null, skipMon=false;
+  let curDay=null, box=null, skip=false, curMon=null, skipMon=false, curW=null;
   /* today in full; earlier days fold into one line each, past months into one line each (tap to open). Searching or filtering opens everything. */
-  const fold=!q&&filter==="all", st=foldState(list,"shared"), byDay=fold?groupDays(list):null, tm=todayStr().slice(0,7);
+  const fold=!q&&filter==="all", wks=fold?weekFolds(list):new Map(), st=foldState(list,"shared"), byDay=fold?groupDays(list):null, tm=todayStr().slice(0,7);
   /* a long trip has hundreds of rows: draw the newest ones, more on request */
   const shown=fold?list:list.slice(0,listLim.shared);
   for(const it of shown){
@@ -999,6 +1007,7 @@ function renderLedger_(){
     if(fold&&ym!==curMon){ curMon=ym; skipMon=false; if(ym!==tm){ const mi=list.filter(x=>(x.date||"").slice(0,7)===ym); skipMon=!st.month(ym);
         monthFold(L,ym,mi,!skipMon,"shared",renderLedger,mi.filter(x=>x.kind!=="transfer").reduce((a,x)=>a+dayVal(x),0)); } }
     if(skipMon) continue;
+    { const w=wks.get(it.date); if(w){ if(w!==curW){ curW=w; monthFold(L,ym,w.items,isOpen("shared",w.key,false),"shared",renderLedger,w.items.filter(x=>x.kind!=="transfer").reduce((a,x)=>a+dayVal(x),0),w); } if(!isOpen("shared",w.key,false)) continue; } }
     if(it.date!==curDay){ curDay=it.date; box=document.createElement("div"); box.className="day"; const h=document.createElement("h3"); dayHead(h,it.date,sharedDay(it.date)); box.appendChild(h); L.appendChild(box);
       skip=fold&&!st.day(it.date); if(fold) dayFold(box,h,it.date,byDay.get(it.date),!skip,"shared",renderLedger); }
     if(skip) continue;
@@ -1210,23 +1219,24 @@ function renderPersonal_(){
   catBars("pCats","pCatPanel",cats);
   const L=$("pLedger"); L.innerHTML="";
   const pq=norm($("pSearch").value);
-  /* the 1% card fees stay in every total, but not as a row a day in the list: one line on top (a search for them still finds them) */
-  const pbase=P.filter(it=>(!it._pfx||pq)&&matches(it,pq));
+  /* the 1% card fees: a row of their own on each day that had a card payment, and their total in one line on top */
+  const pbase=P.filter(it=>matches(it,pq));
   const list=pbase.concat(ledgerParts(pbase.filter(x=>!x.offTrip))).sort((x,y)=>(y.date||"").localeCompare(x.date||"")||(y.createdAt||0)-(x.createdAt||0));
   if(!list.length){ const e=document.createElement("div");
     if(pLoaded&&!pq) richEmpty(e,"🔐",TX("עוד אין הוצאות אישיות"),TX("מזכרות, קפה, עיסוי. ")+(fem(me)?TX("רק את רואה אותן."):TX("רק אתה רואה אותן.")),TX("➕ הוצאה אישית"),openAdd);
     else { e.className="empty"; e.textContent=!pLoaded?TX("טוען…"):TX("לא נמצאה הוצאה שמתאימה לחיפוש"); }
     L.appendChild(e); }
   if(!pq){ const fees=P.filter(x=>x._pfx), fv=fees.reduce((s,x)=>s+spend(x),0);
-    if(fv>0.004){ const f=document.createElement("div"); f.className="pfee-sum"; f.id="pFeeSum"; f.textContent=TX("💳 עמלות כרטיס ")+feePct()+TX(" בטיול: ")+fmt(fv,showCur)+TX(" · נספרות בסכומים, לא מופיעות ברשימה"); L.appendChild(f); } }
-  let curDay=null, box=null, skip=false, curMon=null, skipMon=false;
-  const fold=!pq, st=foldState(list,"mine"), byDay=fold?groupDays(list):null, tm=todayStr().slice(0,7);
+    if(fv>0.004){ const f=document.createElement("div"); f.className="pfee-sum"; f.id="pFeeSum"; f.textContent=TX("💳 עמלות כרטיס ")+feePct()+TX(" בטיול: ")+fmt(fv,showCur)+TX(" · מופיעות ברשימה"); L.appendChild(f); } }
+  let curDay=null, box=null, skip=false, curMon=null, skipMon=false, curW=null;
+  const fold=!pq, wks=fold?weekFolds(list):new Map(), st=foldState(list,"mine"), byDay=fold?groupDays(list):null, tm=todayStr().slice(0,7);
   const shown=fold?list:list.slice(0,listLim.mine);
   for(const it of shown){
     const ym=(it.date||"").slice(0,7);
     if(fold&&ym!==curMon){ curMon=ym; skipMon=false; if(ym!==tm){ const mi=list.filter(x=>(x.date||"").slice(0,7)===ym); skipMon=!st.month(ym);
         monthFold(L,ym,mi,!skipMon,"mine",renderPersonal,mi.filter(x=>!x.offTrip).reduce((a,x)=>a+dayVal(x),0)); } }
     if(skipMon) continue;
+    { const w=wks.get(it.date); if(w){ if(w!==curW){ curW=w; monthFold(L,ym,w.items,isOpen("mine",w.key,false),"mine",renderPersonal,w.items.filter(x=>!x.offTrip).reduce((a,x)=>a+dayVal(x),0),w); } if(!isOpen("mine",w.key,false)) continue; } }
     if(it.date!==curDay){ curDay=it.date; box=document.createElement("div"); box.className="day"; const h=document.createElement("h3"); dayHead(h,it.date,(()=>{ const v=list.filter(x=>x.date===it.date&&!x.offTrip).reduce((a,x)=>a+dayVal(x),0); return v>0?TX("סה״כ ")+fmt(v,showCur):""; })()); box.appendChild(h); L.appendChild(box);
       skip=fold&&!st.day(it.date); if(fold) dayFold(box,h,it.date,byDay.get(it.date),!skip,"mine",renderPersonal); }
     if(skip) continue;
@@ -1241,7 +1251,7 @@ function renderPersonal_(){
     const b=document.createElement("b"); b.className="num"; b.textContent=fmt(+it.amount,it.cur); right.appendChild(b);
     if(it.cur!=="ILS"){ const s=document.createElement("span"); s.className="m num"; s.textContent="≈ "+fmt(spend(it,"ILS"),"ILS"); right.appendChild(s); }
     const acts=document.createElement("div"); acts.className="acts";
-    if(it._fee){ const n=document.createElement("span"); n.className="m fee-note"; n.textContent= it._dep ? TX("🔒 מתוך פיקדון בארנק") : it.catLabel==="הפרשי שער" ? TX("💱 מתוך החלפה בארנק") : it._pfx ? TX("💳 מחושב לבד מהתשלומים בכרטיס") : TX("🏧 מתוך משיכה בארנק"); right.appendChild(n);
+    if(it._fee){ const n=document.createElement("span"); n.className="m fee-note"; n.textContent= it._dep ? TX("🔒 מתוך פיקדון בארנק") : it.catLabel==="הפרשי שער" ? TX("💱 מתוך החלפה בארנק") : it._pfx ? TX("💳 מחושב לבד מהתשלומים בכרטיס") : TX("🏧 מתוך משיכה בארנק"); if(window.DEEP){ m.textContent=n.textContent; r.classList.add("feer"); } else right.appendChild(n);
       const w=CASH.find(x=>x.id===it._wid);
       r.append(dot,main,right); r.dataset.id=it.id;
       if(w&&w.sub==="depret"){ box.appendChild(swipeWrap(r,it,true,{del:()=>delItem({id:w.id,desc:TX("החזרת פיקדון")},true),delLabel:TX("🗑 מחיקת ההחזרה")})); continue; }

@@ -117,14 +117,21 @@ function strips(box){ const b=id(box); if(!b) return; const rows=[...b.querySele
     const s=el("template"); s.innerHTML=`<svg class="dtorn" viewBox="0 0 420 ${h+10}" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H420V${h}L${e.map((y,j)=>`${420-j*30} ${h+y}`).join("L")}Z"/></svg>`; r.prepend(s.content); }); }
 const kindOf=t=>{ for(const k in KIND) if(t.includes(k)) return KIND[k][1]; return ""; };
 
-/* ---------- "how much today": your own number first, the two of you under it ---------- */
+/* ---------- "how much today": the shared screen counts what is shared, the personal one your part of it with your own ---------- */
 D.sofar=c=>{ const A=D.api; if(!A) return; const F=v=>A.fmt(v,A.showCur()), V=i=>A.spend(i), sum=l=>l.reduce((a,i)=>a+V(i),0), box=id("sofar");
   let o=id("dSum"); if(!o){ o=el("div"); o.id="dSum"; id("sfDay").before(o); const p=el("div"); p.id="dPace"; id("sfDay").after(p); }
-  const P=id("dPace"), me=A.me(), all=[...c.part,...(c.mine||[])], In=l=>l.filter(c.inScope), a=sum(In(c.part)), b=c.mine?sum(In(c.mine)):0, T=a+b, both=sum(In(c.shared)), rd=v=>F(v>=5?Math.round(v):v);
-  const you=me?L("הוצאת ","You spent "):L("הוצאתם ","Spent "), t0=me?T:both;
-  o.innerHTML=`<p>${esc(c.mine||!me||c.personal?you+c.scopeWord:L("החלק שלך במשותף ","Your part of the shared, ")+c.scopeWord)}</p><b class="num" id="dSumB"></b><small>${!me?"":!c.mine?L("בלי ההוצאות שלך לבד. ","Without your own expenses. ")+`<button type="button" class="link" id="dUnl">${L("לפתוח את האישי","Open your own")}</button>`:b>.5?L(`${rd(a)} במשותף ועוד ${rd(b)} לבד`,`${rd(a)} shared and ${rd(b)} alone`):a>.5?L("הכול מהמשותף","All of it shared"):""}</small>`;
-  roll(id("dSumB"),t0,c.scope+c.day+c.personal); if(id("dUnl")) id("dUnl").onclick=()=>A.goView("personal");
-  P.innerHTML=pace(c,T,all,me?L("תגיע","you will reach"):L("תגיעו","you will reach"),1)+spreadsIn(c,all)+(!c.personal&&me?`<div class="dboth"><div><b>${L(A.active().length===2?"שניכם יחד":"כולכם יחד","All together")}</b><small>${nOf(In(c.shared))}, ${L("שילמת ","you paid ")}${F(In(c.shared).reduce((s,i)=>s+V(i)*A.paidShare(i,me),0))}</small>${pace(c,both,c.shared,L("תגיעו","you will reach"),0)}</div><b class="num">${F(both)}</b></div>`:""); };
+  const P=id("dPace"), me=A.me(), In=l=>l.filter(c.inScope), rd=v=>F(v>=5?Math.round(v):v), two=A.active().length===2;
+  if(!c.personal){ /* the shared screen: what the two spent together. Your own expenses are not in it */
+    const its=In(c.shared), T=sum(its), mine=sum(In(c.part)), paid=me?its.reduce((s,i)=>s+V(i)*A.paidShare(i,me),0):0;
+    o.innerHTML=`<p>${esc(L("הוצאתם ביחד ","Together you spent ")+c.scopeWord)}</p><b class="num" id="dSumB"></b><small>${its.length?nOf(its):L("עוד לא נרשמו הוצאות משותפות","No shared expenses yet")}</small>`;
+    P.innerHTML=pace(c,T,c.shared,L("תגיעו","you will reach"),1)+spreadsIn(c,c.shared)+(me&&its.length?`<div class="dtwo"><div><span>${L("החלק שלך","Your part")}</span><b class="num">${rd(mine)}</b></div><div><span>${L("שילמת","You paid")}</span><b class="num">${rd(paid)}</b></div></div>`:"");
+    roll(id("dSumB"),T,c.scope+c.day+c.personal); return; }
+  const all=[...c.part,...(c.mine||[])], a=sum(In(c.part)), b=c.mine?sum(In(c.mine)):0, T=a+b;
+  o.innerHTML=`<p>${esc(L("הוצאת ","You spent ")+c.scopeWord)}</p><b class="num" id="dSumB"></b><small>${b>.5?L(`${rd(a)} במשותף ועוד ${rd(b)} לבד`,`${rd(a)} shared and ${rd(b)} alone`):a>.5?L("הכול מהמשותף","All of it shared"):""}</small>`;
+  roll(id("dSumB"),T,c.scope+c.day+c.personal);
+  P.innerHTML=pace(c,T,all,L("תגיע","you will reach"),1)+spreadsIn(c,all); };
+/* the small pictures on a folded day: what kinds of expenses are in it */
+D.mini=l=>{ const s=el("span","dminis"); s.setAttribute("aria-hidden","true"); s.innerHTML=[...new Set(l.map(i=>i.kind==="transfer"?"hand-coins":i._pfx?"credit-card":i._fee?"":ICAT[i.cat]?i.cat:"other").filter(Boolean))].slice(0,5).map(k=>k==="other"||ICAT[k]?`<i data-k="${KCAT[k]||"other"}">${ic(ICAT[k]||"asterisk")}</i>`:`<i>${ic(k)}</i>`).join(""); return s; };
 const nOf=l=>{ const n=new Set(l.map(i=>i._of||i.id)).size; return n===1?L("הוצאה אחת","1 expense"):n+L(" הוצאות"," expenses"); };
 function badge(v,a,w){ const A=D.api, d=v-a; if(!(a>0)) return ""; return Math.abs(d)<a*.03 ? `<em class="dbg">${L("כמו ","Same as ")+w}</em>` : `<em class="dbg ${d>0?"up":"dn"}">${A.fmt(Math.round(Math.abs(d))||Math.abs(d),A.showCur())} ${d>0?L("מעל ","above ")+w:L("מתחת ל","below ")+(HE&&w[0]==="ה"?w.slice(1):w)}</em>`; }
 function pace(c,T,list,will,full){ const A=D.api, F=v=>A.fmt(v>=100?Math.round(v):v,A.showCur()), sumFor=f=>list.filter(f).reduce((s,i)=>s+A.spend(i),0), ok=c.preTrip?c.pre:c.onTrip, days=c.pDays; if(!(days>0)) return "";
