@@ -5,8 +5,8 @@
    Each file of the site is kept once, under its address without the "?v=…" stamp, so the copy
    used offline is always the newest one that was downloaded. (Keeping one copy per version let
    an old app.js be served with a new index.html, which showed an old, half-working screen.) */
-const CACHE = "trip-split-v6";
-const CORE = ["./", "app.js", "i18n.js", "fx.js", "motion.js", "cinema.js", "world.js", "theme.js", "config.js", "deep/deep.css", "deep/icons.js", "deep/deep.js", "manifest.json", "icon-192.png", "apple-touch-icon.png",
+const CACHE = "trip-split-v7";
+const CORE = ["./", "app.js", "i18n.js", "fx.js", "motion.js", "magnet.js", "cinema.js", "world.js", "theme.js", "config.js", "deep/deep.css", "deep/icons.js", "deep/deep.js", "manifest.json", "icon-192.png", "apple-touch-icon.png",
   "deep/a_far.webp", "deep/a_far2.webp", "deep/a_front.webp", "deep/a_front2.webp", "deep/a_mid.webp", "deep/a_mid2.webp", "deep/a_near.webp", "deep/a_near2.webp", "deep/a_paper.webp", "deep/a_sky.webp", "deep/a_sky2.webp", "deep/b_o0.webp", "deep/b_o02.webp", "deep/b_o1.webp", "deep/b_o12.webp", "deep/b_o2.webp", "deep/b_o22.webp", "deep/b_o3.webp", "deep/b_o32.webp", "deep/b_o4.webp", "deep/b_o42.webp", "deep/b_p0.webp", "deep/b_p02.webp", "deep/b_p1.webp", "deep/b_p12.webp", "deep/b_st0.webp", "deep/b_st1.webp", "deep/b_sun.webp", "deep/b_sun2.webp", "deep/rubik-hebrew.woff2", "deep/rubik-latin.woff2",
   "vendor/firebase-app-compat-10.12.2.js", "vendor/firebase-firestore-compat-10.12.2.js"];
 

@@ -1342,7 +1342,7 @@ function burst(from,emoji){
 /* streak milestones */
 function checkStreak(){
   if(!me) return; const n=streak(); const k="trip-streak-"+me; const prev=+load(k)||0; store(k,String(n));
-  if(n>prev&&n>=2){ setTimeout(()=>{ toast(TX("🔥 רצף של ")+n+TX(" ימים! ממשיכים ככה")); if(n%5===0) confetti(); buzz([10,50,10,50,20]); },700); }
+  if(n>prev&&n>=2){ setTimeout(()=>{ cheer(TX("🔥 רצף של ")+n+TX(" ימים! ממשיכים ככה")); if(n%5===0) confetti(); buzz([10,50,10,50,20]); },700); }
 }
 
 /* scroll: hero parallax, compact bar, back-to-top, reveal on scroll */
@@ -2347,7 +2347,7 @@ function renderAll(){
   if(window.DEEP) DEEP.after();
 }
 /* the paper look (deep/deep.js) draws from the same numbers: it reads through these and never writes by itself */
-if(window.DEEP) DEEP.api={$,S:()=>S,me:()=>me,view:()=>view,loaded:()=>loaded,canWrite:()=>canWrite,compute,fmt,conv,showCur:()=>showCur,setShow,openCurPicker,CUR,CTRY,TX,EN,LOC,buzz,nm,fem,active,
+if(window.DEEP) DEEP.api={stMine:()=>stScope==="mine"&&!!me,statItems,$,S:()=>S,me:()=>me,view:()=>view,loaded:()=>loaded,canWrite:()=>canWrite,compute,fmt,conv,showCur:()=>showCur,setShow,openCurPicker,CUR,CTRY,TX,EN,LOC,buzz,nm,fem,active,
   spend,spreadAll,PT:()=>PT(),PERS:()=>P,acctOpen:()=>!!(acct&&acctFor===me),myShareItems,sharesOf,paidShare,payName,cashBalances:()=>cashBalances(),budgetCalc:()=>budgetCalc(),runwayCalc:r=>runwayCalc(r),
   visaInfo:c=>visaInfo(c),tripStart:()=>tripStart(),todayStr,dayAdd:(a,b)=>dayAdd(a,b),daysBetween:(a,b)=>daysBetween(a,b),tripStops:()=>tripStops(),stayDays:x=>stayDays(x),dayEstimate:(a,b,c)=>dayEstimate(a,b,c),
   catNorm,guessCat,CATS,CATNAME,catKey,catName,goView:v=>goView(v),openAdd:k=>openAdd(k),voiceFill:(k,x)=>voiceFill(k,x),openSheet,closeSheet,fillAcct:()=>fillAcct(),goSettle:()=>goSettle(),themePref,applyTheme,isDark,
@@ -2561,7 +2561,11 @@ async function addTransfer(from,to,amt,pm,tc,via){
   if(ok) toast(TX("💸 נרשם: ")+nm(from)+" "+g.transferred(from)+(EN?" to ":TX(" ל"))+nm(to)+" "+fmt(amt,showCur2)+(pm==="cash"?TX(" במזומן · עודכן בארנק"):via==="bit"?TX(" בביט · עודכן בתקציב"):TX(" בהעברה · עודכן בתקציב")),"ביטול",()=>run(()=>EXP().doc(id).delete()).then(k=>{ if(k) toast(TX("ההעברה בוטלה")); }));
 }
 let toastTimer=null;
+/* good news waits its turn: it never takes the place of a message that still offers "undo" */
+let undoTill=0;
+function cheer(msg,actLabel,act,ms){ const left=undoTill-Date.now(); if(left>0&&!$("toast").hidden){ setTimeout(()=>cheer(msg,actLabel,act,ms),left+350); return; } toast(msg,actLabel,act,ms); }
 function toast(msg,actLabel,act,ms){
+  undoTill= actLabel==="ביטול"&&act ? Date.now()+(ms||10000) : 0;
   if(actLabel==="ביטול"&&act) lastUndo={msg,act,until:Date.now()+(ms||10000)+20000};
   const T=$("toast"); T.innerHTML=""; const s=document.createElement("span"); s.textContent=msg; T.appendChild(s);
   const life=ms||(actLabel?10000:3000);
@@ -2635,7 +2639,7 @@ function goView(v){ sfDay=null;
   viewSwap(()=>{ view=v; syncUrl(); renderAll(); window.scrollTo({top:0,behavior:"instant"}); }); }
 $("statsBtn").onclick=()=>goView(view==="stats"?"shared":"stats");
 $("statsBack").onclick=()=>goView("shared");
-$("pCatMore").onclick=()=>{ stScope="mine"; stMonth=thisMonth(); goView("stats"); };
+$("pCatMore").onclick=()=>{ stScope="mine"; locScope="both"; stMonth=thisMonth(); goView("stats"); };
 function statItems(){
   /* [{date,cur,amount,cat,catLabel,payer}] in the chosen scope */
   if(stScope==="mine"&&me){ return spreadAll([...myShareItems(), ...(acct&&acctFor===me?PT():[])]); }
@@ -2888,7 +2892,7 @@ function drawCountryNames(g,c){ const W=g.W, H=g.H;
   /* country names: the big ones first; a name shows only where its country is wide enough on screen */
   if(window.CTRS){ c.textAlign="center";
     /* room kept free: the town pins with their labels, the zoom buttons, the totals box */
-    const boxes=[{x0:0,x1:50,y0:0,y1:142},{x0:W*.44,x1:W,y0:0,y1:80}];
+    const boxes=[{x0:0,x1:50,y0:0,y1:142},{x0:W*.44,x1:W,y0:0,y1:80},...(g.keep||[])];
     for(const h of g.hits||[]) boxes.push(h.r>=24&&h.t ? {x0:h.x-h.r,x1:h.x+h.r,y0:h.y-17,y1:h.y+17} : {x0:h.x-h.r,x1:h.x+h.r,y0:h.y-h.r,y1:h.y+h.r}); c.direction=EN?"ltr":"rtl"; c.textBaseline="middle";
     /* the countries of this trip come first and always get their name */
     const been=new Set([...S.items,...P].map(it=>CTRY[locOf(it)]).filter(Boolean).map(v=>v.split(" ").slice(1).join(" ")).map(n=>n==="פיליפינים"?"הפיליפינים":n==="אמירויות"?"איחוד האמירויות":n==="קוריאה"?"דרום קוריאה":n));
@@ -2945,10 +2949,10 @@ function drawGlobe(g){
     c.fillStyle=pulse; c.beginPath(); c.arc(p.x,p.y,p.r*2.2,0,7); c.fill();
     c.beginPath(); c.arc(p.x,p.y,p.r,0,7); c.fillStyle=p.now?gold:hot; c.fill(); c.lineWidth=3; c.strokeStyle="#fff"; c.stroke();
     g.hits.push({x:p.x,y:p.y,r:Math.max(22,p.r+10),t:p.t}); }
-  const taken=P2.filter(p=>!p.hide).map(p=>({x0:p.x-p.r,x1:p.x+p.r,y0:p.y-p.r,y1:p.y+p.r})); c.textAlign="center"; c.direction="rtl";
+  const taken=P2.filter(p=>!p.hide).map(p=>({x0:p.x-p.r,x1:p.x+p.r,y0:p.y-p.r,y1:p.y+p.r})).concat(g.keep||[]); c.textAlign="center"; c.direction="rtl";
   for(const p of P2.filter(p=>!p.hide).sort((a,b)=>b.t.spent-a.t.spent)){ const t=p.t, amt=fmt(t.spent,showCur);
     c.font="800 12.5px Assistant, system-ui, sans-serif"; const w=Math.max(c.measureText(t.name).width,c.measureText(amt).width)+18;
-    for(const [lx,ly] of [[p.x,p.y-p.r-38],[p.x,p.y+p.r+6],[p.x+p.r+w/2+6,p.y-16],[p.x-p.r-w/2-6,p.y-16]]){ const b={x0:lx-w/2,x1:lx+w/2,y0:ly,y1:ly+32};
+    for(const [lx,ly] of [[p.x,p.y-p.r-38],[p.x,p.y+p.r+6],[p.x+p.r+w/2+6,p.y-16],[p.x-p.r-w/2-6,p.y-16],[p.x+w/2-p.r,p.y+p.r+6],[p.x+w/2-p.r,p.y-p.r-38],[p.x-w/2+p.r,p.y+p.r+6],[p.x-w/2+p.r,p.y-p.r-38]]){ const b={x0:lx-w/2,x1:lx+w/2,y0:ly,y1:ly+32};
       if(b.x0<2||b.x1>W-2||b.y0<44||b.y1>H-2||taken.some(o=>!(b.x1<o.x0||b.x0>o.x1||b.y1<o.y0||b.y0>o.y1))) continue; taken.push(b);
       c.fillStyle="rgba(255,255,255,.95)"; roundRect(c,b.x0,b.y0,w,32,11); c.fill();
       c.fillStyle="#1E1640"; c.font="800 12.5px Assistant, system-ui, sans-serif"; c.fillText(PL(t.name),lx,ly+14);
@@ -2960,13 +2964,15 @@ function drawGlobe(g){
 /* both globes: the couple's (graphs) and mine (personal) */
 function renderJourneys(){ if(view==="stats") renderJourney("shared"); if(view==="personal") renderJourney("mine"); }
 function renderJourney(mode){
-  mode=mode||"shared"; const mine=mode==="mine";
+  mode=mode||"shared"; const mine=mode==="mine", own=mine||stScope==="mine"&&!!me, data=own?"mine":"shared";   /* the globe in the charts follows their switch */
   const box=$(mine?"jMapMe":"jMap"); if(!box||!box.offsetParent&&box.closest("[hidden]")) { if(!mine) renderStopsEditor(); return; }
   const note=$(mine?"jNoteMe":"jNote");
   if(mine&&!(acct&&acctFor===me)){ note.textContent=TX("פותחים את האישי כדי לראות כמה הוצאת בכל יעד"); box.innerHTML=""; return; }
-  const legs=journeyLegs(mode), towns=journeyTowns(legs);
+  const legs=journeyLegs(data), towns=journeyTowns(legs);
   const total=[...legs,...(legs.extra||[])].reduce((a,l)=>a+l.spent,0), days=legs.reduce((a,l)=>a+l.days,0);
-  note.textContent= !legs.length ? (mine?TX("היעדים משותפים · מוסיפים אותם במסך הגרפים"):TX("עוד אין יעדים · \"📍 איפה אנחנו?\" או \"✏️ היעדים שלנו\"")) : legs.some(l=>l.est) ? TX("היעד הראשון נספר מתחילת הטיול · ✏️ לתקן תאריכים") : mine ? TX("שלך: אישי + החלק שלך במשותף · נגיעה ביעד לפרטים") : TX("נגיעה ביעד לפרטים · מסובבים באצבע");
+  note.textContent= !legs.length ? (mine?TX("היעדים משותפים · מוסיפים אותם במסך הגרפים"):TX("עוד אין יעדים · \"📍 איפה אנחנו?\" או \"✏️ היעדים שלנו\"")) : legs.some(l=>l.est) ? TX("היעד הראשון נספר מתחילת הטיול · ✏️ לתקן תאריכים") : own ? TX("שלך: אישי + החלק שלך במשותף · נגיעה ביעד לפרטים") : TX("נגיעה ביעד לפרטים · מסובבים באצבע");
+  /* money that belongs to no place on the route is said, so the globe and the total above it never disagree in silence */
+  if(legs.length){ const gap=dayItems(data).reduce((a,it)=>a+spend(it),0)-total; if(Math.abs(gap)>=conv(1,"ILS",showCur)*.5) note.textContent+=TX(" · עוד ")+fmt(gap,showCur)+TX(" בלי יעד"); }
   loadWorld().then(()=>{
     let cv=box.querySelector("canvas.globe"), head=box.querySelector(".gl-head");
     const full=box.classList.contains("gl-full");
@@ -2979,15 +2985,17 @@ function renderJourney(mode){
         b.onclick=()=>{ const g=cv.__g; if(!g) return; if(!f){ const out=g.R>Math.min(g.W,g.H)*.6; flyGlobe(out?{lon:g.lon,lat:g.lat*.3,R:Math.min(g.W,g.H)*.4}:g.fit,g); } else flyGlobe({lon:g.lon,lat:g.lat,R:Math.max(Math.min(g.W,g.H)*.3,Math.min(12000,g.R*f))},g); }; z.appendChild(b); }
       box.appendChild(z); }
     head.innerHTML=""; if(legs.length){ const b=document.createElement("b"); b.className="num"; b.textContent=fmt(total,showCur); const sm=document.createElement("small"); sm.textContent=(days===1?TX("יום אחד"):days+TX(" ימים"))+" · "+(towns.length===1?TX("יעד אחד"):towns.length+TX(" יעדים"))+" · "+fmt(total/Math.max(1,days),showCur)+TX(" ליום"); head.append(b,sm);
-      if(mine){ const al=[...legs,...(legs.extra||[])].reduce((a,l)=>a+(l.alone||0),0), sp=document.createElement("div"); sp.className="gl-split"; const x1=document.createElement("span"); x1.textContent=TX("🙋 אישי ")+fmt(al,showCur); const x2=document.createElement("span"); x2.textContent=TX("👫 משותף ")+fmt(total-al,showCur); sp.append(x1,x2); head.appendChild(sp); } }
-    cv.width=W*dpr; cv.height=H*dpr; cv.style.width=W+"px"; cv.style.height=H+"px"; cv.setAttribute("aria-label",(mine?TX("הגלובוס שלי: "):TX("גלובוס המסע: "))+(towns.map(t=>t.name+" "+fmt(t.spent,showCur)).join(", ")||TX("עוד אין יעדים")));
+      if(own){ const al=[...legs,...(legs.extra||[])].reduce((a,l)=>a+(l.alone||0),0), sp=document.createElement("div"); sp.className="gl-split"; const x1=document.createElement("span"); x1.textContent=TX("🙋 אישי ")+fmt(al,showCur); const x2=document.createElement("span"); x2.textContent=TX("👫 משותף ")+fmt(total-al,showCur); sp.append(x1,x2); head.appendChild(sp); } }
+    cv.width=W*dpr; cv.height=H*dpr; cv.style.width=W+"px"; cv.style.height=H+"px"; cv.setAttribute("aria-label",(own?TX("הגלובוס שלי: "):TX("גלובוס המסע: "))+(towns.map(t=>t.name+" "+fmt(t.spent,showCur)).join(", ")||TX("עוד אין יעדים")));
     const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
     const fit=globeFit(legs,W,H), prev0=cv.__g, prev=prev0&&{...prev0};
     /* the window changed size (full screen and back): the globe keeps its look, scaled to the new room */
     if(prev&&(prev.W!==W||prev.H!==H)){ prev.R*=Math.min(W,H)/Math.min(prev.W,prev.H); prev.stars=null; }
-    const g={cv,ctx,W,H,cx:W/2,cy:H/2+12,legs,towns,mode,rings:worldRings(),lon:prev?prev.lon:fit.lon-70,lat:prev?prev.lat:fit.lat*0.3,R:prev?prev.R:Math.min(W,H)*.40,draw:prev?prev.draw:0,fit,flown:prev?prev.flown:false,stars:prev?prev.stars:null};
+    const g={cv,ctx,W,H,cx:W/2,cy:H/2+12,legs,towns,mode:data,rings:worldRings(),lon:prev?prev.lon:fit.lon-70,lat:prev?prev.lat:fit.lat*0.3,R:prev?prev.R:Math.min(W,H)*.40,draw:prev?prev.draw:0,fit,flown:prev?prev.flown:false,stars:prev?prev.stars:null};
     /* a fly-in cut short (full screen tapped while it flew) ends where it was going, with the route drawn */
     if(prev&&prev.flown&&g.draw<1) Object.assign(g,{draw:1,lon:fit.lon,lat:fit.lat,R:Math.max(g.R,fit.R*Math.min(W,H)/Math.min(prev0.W,prev0.H))});
+    /* what lies over the map: the buttons and the totals; labels keep clear of them */
+    g.keep=[...box.querySelectorAll(".gl-zoom,.gl-head")].filter(e=>e.offsetWidth).map(e=>({x0:e.offsetLeft-3,x1:e.offsetLeft+e.offsetWidth+3,y0:e.offsetTop-3,y1:e.offsetTop+e.offsetHeight+3}));
     cv.__g=g; if(mine) GLOBE_ME=g; else GLOBE=g;
     drawGlobe(g); globeInput(cv);
     if(!g.flown) globeWhenSeen(box,g);
@@ -3196,7 +3204,7 @@ function checkMedals(){
   if(!fresh.length) return;
   store(k,[...new Set([...keep,...now])].join(","));
   /* the first time: no parade of old ones, one note with how many there are */
-  if(first){ if(now.length>1) setTimeout(()=>!sheetOpen()&&toast(TX("🏅 כבר יש לכם ")+now.length+TX(" מדליות"),TX("לאוסף"),()=>{ fillAcct(); openSheet("acctSheet"); setTimeout(()=>$("medalBox")&&$("medalBox").scrollIntoView({behavior:"smooth",block:"center"}),300); }),4200); else if(now.length===1){ medalQ.push(now[0]); showMedal(); } return; }
+  if(first){ if(now.length>1) setTimeout(()=>!sheetOpen()&&cheer(TX("🏅 כבר יש לכם ")+now.length+TX(" מדליות"),TX("לאוסף"),()=>{ fillAcct(); openSheet("acctSheet"); setTimeout(()=>$("medalBox")&&$("medalBox").scrollIntoView({behavior:"smooth",block:"center"}),300); }),4200); else if(now.length===1){ medalQ.push(now[0]); showMedal(); } return; }
   medalQ.push(...fresh); showMedal();
 }
 function showMedal(){
@@ -3223,7 +3231,7 @@ function renderStats(){
   const mineOk=!!me;
   if(!mineOk) stScope="trip";
   try{ renderJourney("shared"); }catch(e){}
-  seg($("stScope"),mineOk?[["trip",TX("כל הטיול")],["mine",TX("שלי")]]:[["trip",TX("כל הטיול")]],v=>v===stScope,v=>{stScope=v;renderStats();});
+  seg($("stScope"),mineOk?[["trip",TX("כל הטיול")],["mine",TX("שלי")]]:[["trip",TX("כל הטיול")]],v=>v===stScope,v=>{stScope=v; locScope= v==="mine"?"both":"couple"; renderStats();});
   const items=statItems();
   const byMonth={}; let all=0;
   for(const it of items){ const m=monthOf(it); if(!m) continue; const v=spend(it); byMonth[m]=(byMonth[m]||0)+v; all+=v; }
@@ -3253,11 +3261,12 @@ function renderStats(){
   const days= md.length&&mEnd>=md[0] ? daysBetween(md[0],mEnd)+1 : 1;
   $("stLbl").textContent= stScope==="mine" ? TX("ההוצאות של ")+nm(me) : TX("ההוצאות של כל הטיול");
   $("stMonthName").textContent=mLabel;
+  { const mn=stScope==="mine"; $("stMonTitle").textContent=mn?TX("📅 כמה הוצאת בכל חודש"):TX("📅 כמה הוצאנו בכל חודש"); $("stRecTitle").textContent=mn?TX("🏆 שיאי הטיול המשותף"):TX("🏆 שיאי הטיול"); $("jTitle").textContent=mn?TX("🧭 המסע שלי"):TX("🧭 המסע שלנו"); }
   money($("stMonthTotal"),tot,showCur,"stm:"+stScope);
   if(stScope==="mine"){
     /* summary split: alone (personal) vs. my part of what we shared */
     const sum=list=>list.filter(inMon).reduce((s,it)=>s+spend(it),0);
-    const own= acct&&acctFor===me ? sum(P) : 0, shared=sum(myShareItems());
+    const own= acct&&acctFor===me ? sum(spreadAll(PT())) : 0, shared=sum(spreadAll(myShareItems()));   /* the same expenses as the total above, so the two parts always add up to it */
     const others=active().filter(p=>p.id!==me).map(p=>p.name);
     $("stCount").textContent=fmt(own,showCur); $("stL1").textContent=TX("🙋 לבד (אישי)");
     $("stPerDay").textContent=fmt(shared,showCur); $("stL2").textContent="👫 "+(others.length===1?TX("עם ")+others[0]:TX("משותף"))+TX(" (החלק שלך)");
@@ -3323,6 +3332,7 @@ function renderStats(){
       r.querySelector("b").textContent=fmt(v,showCur); r.querySelector("small").textContent=pctTxt(v,tot||1); Pp.appendChild(r);
     }
   }
+  if(window.DEEP) DEEP.side();
 }
 
 /* ---- amounts are typed with thousands separators: 25,000 or 1,250.50 ---- */
@@ -3768,10 +3778,13 @@ function frequentOf(list){
   return [...g.values()].filter(o=>o.n>=3).sort((a,b)=>b.n-a.n||(b.it.createdAt||0)-(a.it.createdAt||0)).slice(0,3).map(o=>{ const ck=Object.entries(o.cats).sort((x,y)=>y[1]-x[1])[0][0];
     return ck===catKey(o.it)?o.it:{...o.it,cat:ck.startsWith("other:")?"other":ck,catLabel:ck.startsWith("other:")?ck.slice(6):""}; });
 }
+/* the first three of each strip, for holding the + (magnet.js): same choices, same action */
+const QK={};
 function chipsFor(box,list,pick,quick){
-  box.innerHTML=""; const fq=quick?frequentOf(list):[], fk=new Set(fq.map(x=>norm(x.desc||"")));
+  QK[box.id]=[]; box.innerHTML=""; const fq=quick?frequentOf(list):[], fk=new Set(fq.map(x=>norm(x.desc||"")));
   const its=recentOf(list).filter(x=>!fk.has(norm(x.desc||""))).slice(0,Math.max(0,4-fq.length));
   box.hidden=!(fq.length+its.length)||!canWrite; if(box.hidden) return;
+  QK[box.id]=[...fq.map(it=>({it,fast:true,go:()=>quick(it)})),...its.map(it=>({it,go:()=>pick(it)}))].slice(0,3);
   /* ⚡ one tap adds it now, as last time (amount, split, category), paid by you, today */
   for(const it of fq){ const b=document.createElement("button"); b.type="button"; b.className="fast"; b.setAttribute("aria-label",TX("להוסיף עכשיו: ")+it.desc+" "+fmt(+it.amount,it.cur));
     const ic=document.createElement("span"); ic.textContent="⚡"+((catName(catKey(it)).match(/^\S+/)||[""])[0]);
@@ -3845,6 +3858,8 @@ $("tabbar").addEventListener("click",e=>{ const b=e.target.closest("button"); if
   const v=b.dataset.v; if(v==="acct") return $("acctBtn").click();
   if(v===view){ window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(v==="personal"&&!me) return; goView(v); });
+if(window.Magnet) Magnet({btn:$("tabAdd"),buzz,calm,T:(he,en)=>EN?en:he,money:it=>fmt(+it.amount,it.cur),tile:it=>catTile(it,null),
+  items:()=>canWrite?(view!=="personal"?QK.recentChips:acct&&acctFor===me?QK.pRecentChips:null)||[]:[]});
 $("addClose").onclick=()=>closeSheet("addSheet");
 $("fabUp").onclick=()=>window.scrollTo({top:0,behavior:"smooth"});
 /* "back to top" shows when you head back up (or reach the end of the page), and hides while you read down */

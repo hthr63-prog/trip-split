@@ -53,6 +53,8 @@ ledCard.classList.add("card","dled");
   row("coins",L("המטבע שמשלמים בו","The currency you pay in"),"dLocS",()=>id("localBtn").click());
   const bx=el("div","dbreak"); bx.id="dBreak"; bx.append(id("breakdown")); const tr=el("div"); tr.id="dTrans"; bx.append(tr); id("dList").append(bx); }
 app.append(id("sofar"));
+/* the language button lives in the settings here */
+{ const b=id("langBtn"), w=el("div","dlang",`<span>${L("שפה · Language","Language · שפה")}</span>`); if(b){ w.append(b); id("lookSeg").parentElement.append(w); } }
 id("pLedger").parentElement.className="card dled"; id("pLedger").parentElement.before(id("journeyMe"));
 id("lSearch").placeholder=id("pSearch").placeholder=L("חיפוש: שם, עיר, תאריך","Search: name, town, date");
 /* the search button and "back to the top", at the lower left */
@@ -85,6 +87,13 @@ function bal(){ DO.disconnect();
     const T=id("dTrans"); T.innerHTML=""; D0.querySelectorAll(":scope > .settle-nudge, :scope > .tr-wrap, :scope > .share-bal").forEach(x=>T.append(x));
     id("dBreak").hidden=!id("breakdown").childElementCount&&!T.childElementCount;
     DO.observe(D0,{childList:true}); }
+/* the header of the other screens: always the number that the switch under it is on */
+let sf0=null;
+D.side=()=>{ const A=D.api; if(!A) return; const v=A.view(), me=A.me(); if(v==="shared"&&me) return; const big=id("dBig"), lb=id("dLbl"); let t="", x=null;
+  if(!me) t=L("ברוכים הבאים","Welcome");
+  else if(v==="personal"){ if(!A.acctOpen()) t=L("האישי שלך","Your own"); else if(sf0){ t=sf0.t; x=sf0.x; } else { t=L("הוצאת היום","You spent today"); x=0; } }
+  else { x=A.statItems().reduce((s,i)=>s+A.spend(i),0); t=!A.stMine()?L("הוצאתם ביחד בטיול","Together, the trip so far"):A.acctOpen()?L("הוצאת בטיול","You spent on the trip"):L("החלק שלך במשותף","Your part of the shared"); }
+  lb.textContent=me?t:""; big.textContent=x==null?(me?A.nm(me):t):A.fmt(x,A.showCur()); fit(big,50); curBtn(id("dCur2")); id("dCur2").hidden=x==null; };
 D.after=()=>{ const A=D.api; if(!A) return; const S=A.S(), v=A.view(), me=A.me(), on=A.loaded();
   id("dTitle").textContent=(S.trip||L("החשבון של הטיול","Trip")).replace(/[^\p{L}\p{N}\p{P} ]/gu,"").trim();
   const st=A.tripStart(), n=st?A.daysBetween(st,A.todayStr())+1:0, ct=(A.CTRY[S.localCur]||"").split(" ").slice(1).join(" ");
@@ -95,16 +104,11 @@ D.after=()=>{ const A=D.api; if(!A) return; const S=A.S(), v=A.view(), me=A.me()
   hero.classList.toggle("dmini",!B||!me); id("dBal").hidden=!B||!me; id("dSide").hidden=B&&!!me; id("dscene").classList.toggle("sm",!B||!me);
   root.dataset.dv=scr;
   if(B&&me) bal();
-  else { const big=id("dBig"), lb=id("dLbl"); let t="", x=null;
-    if(!me){ t=L("ברוכים הבאים","Welcome"); }
-    else if(v==="personal"){ if(A.acctOpen()){ const td=A.todayStr(); x=[...A.spreadAll(A.PT()),...A.spreadAll(A.myShareItems())].filter(i=>i.date===td).reduce((s,i)=>s+A.spend(i),0); t=L("הוצאת היום","You spent today"); } else t=L("האישי שלך","Your own"); }
-    else { x=A.spreadAll(S.items).filter(i=>i.kind!=="transfer").reduce((s,i)=>s+A.spend(i),0); t=L("הוצאתם בטיול","The trip so far"); }
-    lb.textContent=me?t:""; big.textContent=x==null?(me?A.nm(me):t):A.fmt(x,A.showCur()); fit(big,50); curBtn(id("dCur2")); id("dCur2").hidden=x==null; }
+  else D.side();
   id("dPassS").textContent=ct; id("dHereS").textContent=id("heroHere").textContent.trim(); id("dLocS").textContent=(A.CUR[S.localCur]||{}).name||"";
   /* the order of the screen */
   const sf=id("sofar"); if(B){ const lb=id("laterBox"); const anchor=id("insight"); if(id("recentChips").previousElementSibling) shared.prepend(id("recentChips")); if(lb&&lb.parentNode!==shared) shared.insertBefore(lb,id("recentChips").nextSibling); if(sf.parentNode!==shared) shared.insertBefore(sf,anchor); if(lb&&lb.nextElementSibling!==sf) shared.insertBefore(lb,sf); }
   else if(v==="personal"){ const p=id("pBody"); if(sf.parentNode!==p) p.prepend(sf); }
-  strips("stCats"); strips("pCats");
   if(lastV!==v){ if(lastV&&!calm()&&scrollY<200){ hero.querySelectorAll(".dsc i").forEach((e,i)=>e.animate([{translate:-[6,6,10,34,14,30,48,48,64][i]+"px 0"},{translate:"0 0"}],{duration:620,easing:"cubic-bezier(.2,.8,.2,1)"})); } lastV=v; }
   onS(); };
 id("dSync").onclick=()=>id("syncDot").click(); id("dTheme").onclick=()=>{ const A=D.api; A.buzz(6); A.applyTheme(root.dataset.theme==="dark"?"light":"dark"); A.redraw(); };
@@ -115,6 +119,8 @@ const EDGE=[[0,5,2,7,3,8,4,6,1,6,3,7,2,6,4],[4,1,6,2,7,3,5,8,3,6,1,5,7,2,5],[2,7
 function strips(box){ const b=id(box); if(!b) return; const rows=[...b.querySelectorAll(":scope > .cat")]; b.classList.toggle("dstr",rows.length>0); let sum=0; const w=rows.map(r=>{ const v=parseFloat((r.querySelector(".bar i")||{style:{}}).style.width)||0; sum+=v; return v; });
   rows.forEach((r,i)=>{ if(r.dataset.s) return; r.dataset.s=1; const h=Math.round(54+w[i]/(sum||1)*96), e=EDGE[i%3], k=(r.querySelector(".dic")||{dataset:{}}).dataset.k||kindOf(r.firstElementChild.textContent); r.dataset.k=k||"other"; r.style.height=h+"px"; r.style.zIndex=40-i;
     const s=el("template"); s.innerHTML=`<svg class="dtorn" viewBox="0 0 420 ${h+10}" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H420V${h}L${e.map((y,j)=>`${420-j*30} ${h+y}`).join("L")}Z"/></svg>`; r.prepend(s.content); }); }
+/* also when only one card is drawn again (a switch, a search, a day that opens) */
+for(const k of ["stCats","pCats"]) if(id(k)) new MutationObserver(()=>strips(k)).observe(id(k),{childList:true});
 const kindOf=t=>{ for(const k in KIND) if(t.includes(k)) return KIND[k][1]; return ""; };
 
 /* ---------- "how much today": the shared screen counts what is shared, the personal one your part of it with your own ---------- */
@@ -124,11 +130,11 @@ D.sofar=c=>{ const A=D.api; if(!A) return; const F=v=>A.fmt(v,A.showCur()), V=i=
   if(!c.personal){ /* the shared screen: what the two spent together. Your own expenses are not in it */
     const its=In(c.shared), T=sum(its), mine=sum(In(c.part)), paid=me?its.reduce((s,i)=>s+V(i)*A.paidShare(i,me),0):0;
     o.innerHTML=`<p>${esc(L("הוצאתם ביחד ","Together you spent ")+c.scopeWord)}</p><b class="num" id="dSumB"></b><small>${its.length?nOf(its):L("עוד לא נרשמו הוצאות משותפות","No shared expenses yet")}</small>`;
-    P.innerHTML=pace(c,T,c.shared,L("תגיעו","you will reach"),1)+spreadsIn(c,c.shared)+(me&&its.length?`<div class="dtwo"><div><span>${L("החלק שלך","Your part")}</span><b class="num">${rd(mine)}</b></div><div><span>${L("שילמת","You paid")}</span><b class="num">${rd(paid)}</b></div></div>`:"");
+    P.innerHTML=pace(c,T,c.shared,L("תגיעו","you will reach"),1)+spreadsIn(c,c.shared)+(me&&its.length?`<div class="dtwo"><div><span>${L("החלק שלך","Your part")}</span><b class="num">${F(mine)}</b></div><div><span>${L("שילמת","You paid")}</span><b class="num">${F(paid)}</b></div></div>`:"");
     roll(id("dSumB"),T,c.scope+c.day+c.personal); return; }
   const all=[...c.part,...(c.mine||[])], a=sum(In(c.part)), b=c.mine?sum(In(c.mine)):0, T=a+b;
   o.innerHTML=`<p>${esc(L("הוצאת ","You spent ")+c.scopeWord)}</p><b class="num" id="dSumB"></b><small>${b>.5?L(`${rd(a)} במשותף ועוד ${rd(b)} לבד`,`${rd(a)} shared and ${rd(b)} alone`):a>.5?L("הכול מהמשותף","All of it shared"):""}</small>`;
-  roll(id("dSumB"),T,c.scope+c.day+c.personal);
+  roll(id("dSumB"),T,c.scope+c.day+c.personal); sf0={t:L("הוצאת ","You spent ")+c.scopeWord,x:T}; D.side();
   P.innerHTML=pace(c,T,all,L("תגיע","you will reach"),1)+spreadsIn(c,all); };
 /* the small pictures on a folded day: what kinds of expenses are in it */
 D.mini=l=>{ const s=el("span","dminis"); s.setAttribute("aria-hidden","true"); s.innerHTML=[...new Set(l.map(i=>i.kind==="transfer"?"hand-coins":i._pfx?"credit-card":i._fee?"":ICAT[i.cat]?i.cat:"other").filter(Boolean))].slice(0,5).map(k=>k==="other"||ICAT[k]?`<i data-k="${KCAT[k]||"other"}">${ic(ICAT[k]||"asterisk")}</i>`:`<i>${ic(k)}</i>`).join(""); return s; };
@@ -140,9 +146,9 @@ function pace(c,T,list,will,full){ const A=D.api, F=v=>A.fmt(v>=100?Math.round(v
     if(c.past) return full?`<p>${badge(T,prev,avgW)}</p>`:"";
     if(!(T>0)) return full?`<p>${L("היום עוד לא נרשם כלום. יום ממוצע: ","Nothing yet today. An average day: ")}<b>${F(prev)}</b></p>`:"";
     const e=c.preTrip?null:A.dayEstimate(T,ok,sumFor); if(!e) return ""; if(e.value<=T*1.005) return full?`<p>${badge(T,prev,avgW)}</p>`:""; return line(L(`בקצב הזה ${will} היום ל-`,`At this pace ${will} today `)+`<b>${F(e.value)}</b>`,badge(e.value,prev,avgW)); }
-  if(c.scope==="month"&&!c.preTrip){ const e=monthEnd(c,list,ok,avg); if(!e) return ""; return line(L(`בקצב הזה ${will} ${c.scopeWord} ל-`,`At this pace ${will} this month `)+`<b>${F(e.v)}</b>`,badge(e.v,avg*e.dim,L("חודש ממוצע","an average month")))+(full?`<small>${e.left===0?L("זה היום האחרון בחודש","The last day of the month"):e.left===1?L("נשאר יום אחד בחודש","1 day left this month"):L(`נשארו ${e.left} ימים בחודש`,`${e.left} days left this month`)}</small>`:""); }
-  if(!full) return ""; if(c.scope==="town"&&c.days>0) return `<p>${L("ממוצע ליום: ","Per day: ")}<b>${F(T/c.days)}</b> ${days>c.days?badge(T/c.days,avg,L("הממוצע בטיול","the trip's average")):""}</p>`;
-  return `<p>${L("ממוצע ליום: ","Per day: ")}<b>${F(avg)}</b></p>`; }
+  if(c.scope==="month"&&!c.preTrip){ const e=monthEnd(c,list,ok,avg); if(!e) return ""; return line(L(`בקצב הזה ${will} ${c.scopeWord} ל-`,`At this pace ${will} this month `)+`<b>${F(e.v)}</b>`,badge(e.v,avg*e.dim,L("חודש ממוצע","an average month")))+(full?`<small>${e.left===0?L("זה היום האחרון בחודש","The last day of the month"):e.left===1?L("נשאר יום אחד בחודש","1 day left this month"):L(`נשארו ${e.left} ימים בחודש`,`${e.left} days left this month`)}${L(". חודש ממוצע: ",". An average month: ")}${F(avg*e.dim)}</small>`:""); }
+  if(!full) return ""; if(c.scope==="town"&&c.days>0) return `<p>${L("ממוצע ליום: ","Per day: ")}<b>${A.fmt(T/c.days,A.showCur())}</b> ${days>c.days?badge(T/c.days,avg,L("הממוצע בטיול","the trip's average")):""}</p>`;
+  return `<p>${L("ממוצע ליום: ","Per day: ")}<b>${A.fmt(avg,A.showCur())}</b></p>`; }
 /* the month: what is spent, today's estimate, and the days ahead at the pace of this month's full days */
 function monthEnd(c,list,ok,avg){ const A=D.api, td=c.today, [y,m,d]=td.split("-").map(Number), dim=new Date(y,m,0).getDate(), sf=f=>list.filter(f).reduce((s,i)=>s+A.spend(i),0);
   const T=sf(c.inScope), now=sf(i=>c.inScope(i)&&i.date===td), pw=sf(i=>c.inScope(i)&&ok(i)&&i.date<td), st=A.tripStart(), from=st&&st>c.ym+"-01"?st:c.ym+"-01", full=Math.max(0,A.daysBetween(from,td));

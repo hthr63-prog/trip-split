@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&display=swap">
-<script src="theme.js?v=20261231090609"></script>
+<script src="theme.js?v=20261231091824"></script>
 <style>
 /* Layout: one playful column. Gradient balance card, add-expense right under it, money-changer converter, then the day-by-day ledger. Sheets slide up from the bottom. */
 :root{
@@ -1344,8 +1344,22 @@ html{scroll-padding:calc(66px + env(safe-area-inset-top,0px)) 0 calc(96px + env(
 .sheet,.hist,#landing,#book{overscroll-behavior:contain}
 .recent{scroll-snap-type:x proximity;scroll-padding-inline:20px;overscroll-behavior-x:contain}.recent>button{scroll-snap-align:start}
 @media (prefers-reduced-motion:no-preference){html,.sheet,.hist,#landing,#book,.recent,.months{scroll-behavior:smooth}}
+/* holding the + (magnet.js) */
+#tabAdd{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:translate .28s cubic-bezier(.3,1.7,.5,1)}
+#tabAdd.mg-on{transition:translate .06s linear}
+.magnet{position:fixed;inset:0;z-index:58;pointer-events:none;-webkit-user-select:none;user-select:none}
+.mg-dim{position:absolute;inset:0;background:rgba(20,10,28,.76);animation:mgFade .2s both;-webkit-mask-image:linear-gradient(#000 calc(100% - 150px),transparent calc(100% - 60px));mask-image:linear-gradient(#000 calc(100% - 150px),transparent calc(100% - 60px))}
+.mg-say{position:absolute;left:50%;transform:translateX(-50%);margin:0;padding:9px 16px;border-radius:14px;background:var(--surface);color:var(--ink);font-weight:600;font-size:1rem;white-space:nowrap;max-width:calc(100vw - 40px);overflow:hidden;text-overflow:ellipsis;animation:mgFade .2s both}
+.mg-it{position:absolute;width:108px;margin:-32px 0 0 -54px;padding:0;border:0;background:none;color:#fff;font:inherit;display:grid;justify-items:center;transition:translate .1s linear;animation:mgIn .38s var(--d) cubic-bezier(.3,1.5,.5,1) both}
+.mg-it .mg-t{position:absolute;bottom:calc(100% + 7px);width:108px;display:grid;line-height:1.25;text-align:center;transition:transform .16s}
+.mg-it .mg-t b{font-size:.98rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mg-it .mg-t small{font-size:.92rem}
+.mg-it .cattile{width:64px;height:64px;font-size:1.8rem;border-radius:20px;background:var(--surface);transition:transform .2s cubic-bezier(.3,1.7,.5,1),box-shadow .2s}
+.mg-it.hot .cattile{transform:scale(1.22);box-shadow:0 0 0 4px #fff}.mg-it.hot .mg-t{transform:translateY(-10px)}
+.magnet.stay,.magnet.stay .mg-it{pointer-events:auto}.magnet.bye{opacity:0;transition:opacity .2s;pointer-events:none!important}
+@keyframes mgFade{from{opacity:0}}@keyframes mgIn{from{opacity:0;transform:translate(var(--fx),var(--fy)) scale(.3)}}
+@media (prefers-reduced-motion:reduce){.magnet *,#tabAdd{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="deep/deep.css?v=20261231090609">
+<link rel="stylesheet" href="deep/deep.css?v=20261231091824">
 </head>
 <body>
 <div class="wrap" id="app">
@@ -1761,7 +1775,7 @@ html{scroll-padding:calc(66px + env(safe-area-inset-top,0px)) 0 calc(96px + env(
     </section>
     <div class="bighead" data-tone="cream"><small>מבט על</small><h2>הטיול<br>במספרים.</h2></div>
     <section class="card">
-      <div class="card-head"><h2>📅 כמה הוצאנו בכל חודש</h2><span class="hint">לוחצים על חודש לפירוט</span></div>
+      <div class="card-head"><h2 id="stMonTitle">📅 כמה הוצאנו בכל חודש</h2><span class="hint">לוחצים על חודש לפירוט</span></div>
       <div class="months" id="stMonths" role="list"></div>
       <div class="note" id="stLock" hidden></div>
     </section>
@@ -1775,7 +1789,7 @@ html{scroll-padding:calc(66px + env(safe-area-inset-top,0px)) 0 calc(96px + env(
       <div class="cats" id="stCats"></div>
     </section>
     <section class="card" id="stRecCard" hidden>
-      <div class="card-head"><h2>🏆 שיאי הטיול</h2><button class="btn small" id="bookBtn" type="button">📕 ספר הטיול</button></div>
+      <div class="card-head"><h2 id="stRecTitle">🏆 שיאי הטיול</h2><button class="btn small" id="bookBtn" type="button">📕 ספר הטיול</button></div>
       <div class="rec-grid" id="stRecs"></div>
     </section>
     <section class="card" id="stPayersCard">
@@ -2057,14 +2071,15 @@ html{scroll-padding:calc(66px + env(safe-area-inset-top,0px)) 0 calc(96px + env(
 
 <script src="vendor/firebase-app-compat-10.12.2.js"></script>
 <script src="vendor/firebase-firestore-compat-10.12.2.js"></script>
-<meta name="app-v" content="20261231090609">
-<script src="config.js?v=20261231090609"></script>
-<script src="i18n.js?v=20261231090609"></script>
-<script src="motion.js?v=20261231090609"></script>
-<script src="fx.js?v=20261231090609"></script>
-<script src="cinema.js?v=20261231090609"></script>
-<script src="deep/icons.js?v=20261231090609"></script>
-<script src="deep/deep.js?v=20261231090609"></script>
-<script src="app.js?v=20261231090609"></script>
+<meta name="app-v" content="20261231091824">
+<script src="config.js?v=20261231091824"></script>
+<script src="i18n.js?v=20261231091824"></script>
+<script src="motion.js?v=20261231091824"></script>
+<script src="magnet.js?v=20261231091824"></script>
+<script src="fx.js?v=20261231091824"></script>
+<script src="cinema.js?v=20261231091824"></script>
+<script src="deep/icons.js?v=20261231091824"></script>
+<script src="deep/deep.js?v=20261231091824"></script>
+<script src="app.js?v=20261231091824"></script>
 </body>
 </html>
