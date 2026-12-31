@@ -43,7 +43,7 @@ background:var(--bg);overflow-x:clip;
  & .verdict .amt{display:block;background:none;color:inherit;padding:0;margin:0;border-radius:0;font-size:80px;font-weight:700;line-height:1.02;letter-spacing:-.04em;text-shadow:var(--ts);white-space:nowrap;transform:none}
  & .debts{gap:10px;margin-top:18px}& .debt{justify-content:center;gap:10px;flex-wrap:nowrap}& .debt.ask{justify-content:center}
  & .debt>span{font-weight:500;text-shadow:var(--tx)}
- & .debt .btn{font-size:16px;color:var(--ink);border:0;min-height:52px;padding:0 18px}
+ & .debt .btn{font-size:16px;color:var(--ink);background:var(--c3);border:0;min-height:52px;padding:0 18px}
  & .payf :is(.btn:not(.primary),.chip,.seg button){background:var(--c3);color:var(--ink);border:0}& .payf .seg button{background:none;color:var(--muted);box-shadow:none}& .payf .seg button[aria-pressed=true]{background:var(--or);color:var(--dk)}
  & .payf .btn:disabled{background:var(--c3)!important;color:var(--muted);box-shadow:none}
  & .payf #pfOk:not(:disabled){background:var(--or);color:var(--dk);box-shadow:0 4px 0 var(--od)}
