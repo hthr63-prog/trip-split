@@ -2521,12 +2521,14 @@ function padImport(){
   go.onclick=async()=>{ go.disabled=true; const pick=fresh.filter(x=>on.has(x.id));
     let there=new Set(); if(navigator.onLine!==false) try{ const g=await Promise.all(pick.map(x=>EXP().doc(x.id).get())); there=new Set(g.filter(d=>d.exists).map(d=>d.id)); }catch(e){}
     const add=pick.filter(x=>!there.has(x.id)); let ok=true;
-    if(add.length) ok=await run(()=>{ const B=db.batch(); for(const x of add) B.set(EXP().doc(x.id),{rIls:rateNow(x.cur),kind:"expense",desc:names[x.id].value.trim()||CATNAME[x.cat].replace(/^\S+\s/,""),amount:x.amount,cur:x.cur,payer:x.payer,paidBy:null,
-      among:x.pct===50?[...PAD_WHO]:x.pct===100?["yair"]:x.pct===0?["gali"]:null,pcts:x.pct%50?{yair:x.pct,gali:100-x.pct}:null,cat:x.cat,catLabel:"",loc:defLoc(),pm:x.pm,date:x.date,createdAt:x.at,tz:hereTz(),by:me||null,trip:curTrip,via:"widget"}); return B.commit(); });
+    const docs=add.map(x=>({id:x.id,data:{rIls:rateNow(x.cur),kind:"expense",desc:names[x.id].value.trim()||CATNAME[x.cat].replace(/^\S+\s/,""),amount:x.amount,cur:x.cur,payer:x.payer,paidBy:null,
+      among:x.pct===50?[...PAD_WHO]:x.pct===100?["yair"]:x.pct===0?["gali"]:null,pcts:x.pct%50?{yair:x.pct,gali:100-x.pct}:null,cat:x.cat,catLabel:"",loc:defLoc(),pm:x.pm,date:x.date,createdAt:x.at,tz:hereTz(),by:me||null,trip:curTrip,via:"widget"}}));
+    if(docs.length) ok=await run(()=>{ const B=db.batch(); for(const x of docs) B.set(EXP().doc(x.id),x.data); return B.commit(); });
     if(!ok){ go.disabled=false; return; }
-    drop(); o.remove(); buzz([8,30,10]); sound("tick"); toast((add.length===1?TX("✓ נשמרה הוצאה אחת"):TX("✓ נשמרו ")+add.length+TX(" הוצאות"))+TX(" · עכשיו אפשר לנקות את הפנקס בווידג'ט"),"ביטול",()=>run(()=>{ const B=db.batch(); for(const x of add) B.update(EXP().doc(x.id),{deleted:true,deletedAt:Date.now(),deletedBy:me||null}); return B.commit(); }),9000); };
+    drop(); o.remove(); buzz([8,30,10]); sound("tick"); toast((add.length===1?TX("✓ נשמרה הוצאה אחת"):TX("✓ נשמרו ")+add.length+TX(" הוצאות")),"ביטול",()=>run(()=>{ const B=db.batch(); for(const x of add) B.update(EXP().doc(x.id),{deleted:true,deletedAt:Date.now(),deletedBy:me||null}); return B.commit(); }),9000);
+    setTimeout(()=>padCount(docs.map(x=>({...x.data,id:x.id}))),1200); };
   row.appendChild(go); box.appendChild(row);
-  const no=document.createElement("button"); no.type="button"; no.className="link bx-cancel"; no.id="padNo"; no.textContent=TX("לא עכשיו (הן נשארות בווידג'ט)"); no.onclick=()=>{ drop(); o.remove(); }; box.appendChild(no);
+  const no=document.createElement("button"); no.type="button"; no.className="link bx-cancel"; no.id="padNo"; no.textContent=TX("לא עכשיו (אפשר לפתוח שוב מהווידג'ט)"); no.onclick=()=>{ drop(); o.remove(); }; box.appendChild(no);
   document.body.appendChild(o); setTimeout(()=>go.focus(),50);
 }
 async function addTransfer(from,to,amt,pm,tc,via){
@@ -4351,10 +4353,20 @@ async function keepCount(before,after,personal){
   if(!me||!(acct&&acctFor===me)||!before) return; const a=walletEff(before,personal), b=walletEff(after,personal), t=before.createdAt||0;
   for(const c of new Set([...Object.keys(a),...Object.keys(b)])){ const d=Math.round(((b[c]||0)-(a[c]||0))*100)/100; if(Math.abs(d)<0.01) continue;
     const cnt=CASH.filter(x=>isCount(x)&&x.cur===c&&(x.createdAt||0)>t&&x.id!==before.id).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0))[0]; if(!cnt) continue;
-    const yes=await askKeepCount(cnt,d,c); if(!yes) continue;
-    const k=await loadAcct(); if(!k) return; const {id,...r}=cnt; const fixed={...r,amount:Math.round(((+r.amount||0)-d)*100)/100};
-    const ok=await run(async()=>EXP().doc(id).set(await encFor(k,fixed)));
-    if(ok){ Object.assign(cnt,fixed); toast(TX("🔢 הספירה נשמרה: בארנק נשאר ")+fmt(cashBalances()[c]||0,c)); setTimeout(()=>refreshPersonal(),300); } } }
+    if(await askKeepCount(cnt,d,c)) await holdCount(cnt,d,c); } }
+async function holdCount(cnt,d,c){
+  const k=await loadAcct(); if(!k) return; const {id,...r}=cnt; const fixed={...r,amount:Math.round(((+r.amount||0)-d)*100)/100};
+  const ok=await run(async()=>EXP().doc(id).set(await encFor(k,fixed)));
+  if(ok){ Object.assign(cnt,fixed); toast(TX("🔢 הספירה נשמרה: בארנק נשאר ")+fmt(cashBalances()[c]||0,c)); setTimeout(()=>refreshPersonal(),300); } }
+/* expenses from the widget are saved later than they were noted: a wallet count made in between already saw that money leave.
+   One question for each count, for all of them together */
+async function padCount(list){
+  if(!me||!(await loadAcct().catch(()=>null))) return; if(!pLoaded) await refreshPersonal();
+  const here=()=>list.every(x=>S.items.some(y=>y.id===x.id)), sums=new Map(); if(!here()) return;   /* undone meanwhile */
+  for(const it of list) for(const [c,v] of Object.entries(walletEff(it,false))){
+    const cnt=CASH.filter(x=>isCount(x)&&x.cur===c&&(x.createdAt||0)>(it.createdAt||0)).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0))[0]; if(!cnt||!v) continue;
+    const o=sums.get(cnt.id)||{cnt,c,d:0}; o.d+=v; sums.set(cnt.id,o); }
+  for(const {cnt,c,d} of sums.values()) if(await askKeepCount(cnt,Math.round(d*100)/100,c)&&here()) await holdCount(cnt,Math.round(d*100)/100,c); }
 function askKeepCount(cnt,d,c){ return new Promise(res=>{
   const o=document.createElement("div"); o.className="hist-bg"; o.setAttribute("role","dialog"); o.setAttribute("aria-label",TX("ספירת הארנק"));
   const box=document.createElement("div"); box.className="hist keepcnt"; o.appendChild(box); let done=false; const end=v=>{ if(done) return; done=true; o.remove(); res(v); };
